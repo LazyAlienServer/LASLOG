@@ -66,6 +66,18 @@
         WHERE issuer=#{issuer} AND subject=#{subject}</update>
     <update id="failed">UPDATE laslog.sso_reconciliation_tasks SET state='READY',lease_id=NULL,lease_until=NULL,lease_generation=NULL,
         next_at=#{due},failures=#{failures},last_outcome=#{outcome} WHERE issuer=#{issuer} AND subject=#{subject}</update>
+    <resultMap id="workerEvidence" type="org.las.log.identity.access.infrastructure.ReconciliationMapper$WorkerEvidence"><constructor>
+        <arg column="last_discovered_at" javaType="java.time.Instant"/><arg column="capacity_exceeded" javaType="_boolean"/>
+        <arg column="epoch_blocked" javaType="_boolean"/><arg column="rate_limited" javaType="_boolean"/>
+    </constructor></resultMap>
+    <select id="evidence" resultMap="workerEvidence" useCache="false">
+        SELECT w.last_discovered_at,w.capacity_exceeded,COALESCE(b.blocked,false) AS epoch_blocked,
+               COALESCE(c.cooldown_until&gt;#{time},false) AS rate_limited
+        FROM laslog.sso_reconciliation_workers w
+            LEFT JOIN laslog.sso_access_epoch_barrier b ON b.issuer=w.issuer
+            LEFT JOIN laslog.sso_query_cooldowns c ON c.issuer=w.issuer
+        WHERE w.issuer=#{issuer} AND w.generation=#{generation}
+    </select>
     <select id="totals" resultMap="totals" useCache="false">
         SELECT count(*) FILTER(WHERE t.active AND t.state IN ('READY','LEASED')) AS active,
             count(*) FILTER(WHERE NOT t.active AND t.state IN ('READY','LEASED')) AS inactive,

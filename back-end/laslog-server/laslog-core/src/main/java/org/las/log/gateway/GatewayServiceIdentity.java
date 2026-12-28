@@ -4,8 +4,8 @@ import java.util.*;
 import java.util.function.Supplier;
 import org.las.log.api.*;
 import org.las.log.gateway.infrastructure.GatewayMapper;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.platform.PlatformGate;
+import org.las.log.server.ServerScopes;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -20,15 +20,15 @@ public final class GatewayServiceIdentity {
 
     private final GatewayMapper mapper;
     private final GatewayCredentials credentials;
-    private final EntryMapper entry;
-    private final ServerMapper servers;
+    private final PlatformGate entry;
+    private final ServerScopes servers;
     private final TransactionTemplate transaction;
 
     public GatewayServiceIdentity(
             GatewayMapper mapper,
             GatewayCredentials credentials,
-            EntryMapper entry,
-            ServerMapper servers,
+            PlatformGate entry,
+            ServerScopes servers,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
         this.credentials = credentials;
@@ -51,16 +51,20 @@ public final class GatewayServiceIdentity {
                 proof,
                 null,
                 () -> {
-                    var allowed = new ArrayList<UUID>();
-                    for (UUID id : mapper.scopes(proof.gatewayId())) {
-                        var server = servers.share(id);
-                        if (server != null && server.state().equals("ACTIVE")) allowed.add(id);
-                    }
+                    var ids = mapper.scopes(proof.gatewayId());
+                    // Lock archived rows too, in the same UUID order as scope changes.
+                    List<UUID> allowed =
+                            ids.isEmpty()
+                                    ? List.of()
+                                    : servers.shareScopes(ids).stream()
+                                            .filter(server -> server.state().equals("ACTIVE"))
+                                            .map(ServerScopes.Scope::id)
+                                            .toList();
                     return new View(
                             proof.gatewayId(),
                             Long.toString(proof.generation()),
                             Long.toString(proof.revision()),
-                            List.copyOf(allowed));
+                            allowed);
                 });
     }
 
@@ -107,7 +111,7 @@ public final class GatewayServiceIdentity {
     }
 
     private void scope(UUID gateway, UUID target) {
-        var row = servers.share(target);
+        var row = servers.shareScope(target);
         if (row == null
                 || !row.state().equals("ACTIVE")
                 || !mapper.scopes(gateway).contains(target))

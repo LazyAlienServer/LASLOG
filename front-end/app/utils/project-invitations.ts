@@ -97,6 +97,21 @@ export function fetchProjectOperation(operationId: string) {
 export function fetchProjectOperationByKey(key: string) {
   return requestJson('/api/v1/me/project-operations/by-key', decodeEnvelope(decodeReceipt), { headers: { 'Idempotency-Key': key } })
 }
-export function fetchProjectInvitationTargets(projectId: string, cursor: string | null = null, q = '') {
-  return requestJson(`/api/v1/projects/${reference(projectId)}/member-targets${peopleSearchQuery(cursor, q)}`, decodeEnvelope(decodeKnownPrincipals))
+function invitationTargetFetcher(signal: AbortSignal | undefined): typeof globalThis.fetch {
+  if (!signal) return globalThis.fetch
+  return (path, init) => globalThis.fetch(path, {
+    ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal,
+  })
+}
+export function fetchProjectInvitationTargets(projectId: string, cursor: string | null = null, q = '', signal?: AbortSignal) {
+  return requestJson(`/api/v1/projects/${reference(projectId)}/member-targets${peopleSearchQuery(cursor, q)}`, decodeEnvelope(decodeKnownPrincipals), {}, invitationTargetFetcher(signal))
+}
+export function qualifyProjectInvitationTargets(projectId: string, principals: readonly string[], signal: AbortSignal) {
+  const selected = new Set(principals.map(reference))
+  if (!selected.size || selected.size > 20 || selected.size !== principals.length) throw new Error('Invalid invitation selection')
+  return requestJson(`/api/v1/projects/${reference(projectId)}/member-targets?principals=${encodeURIComponent([...selected].join(','))}`, decodeEnvelope(value => {
+    const page = decodeKnownPrincipals(value)
+    if (page.nextCursor !== null || page.items.some(item => !selected.has(item.principalId))) throw new Error('Wrong exact invitation target qualification')
+    return page.items
+  }), {}, invitationTargetFetcher(signal))
 }

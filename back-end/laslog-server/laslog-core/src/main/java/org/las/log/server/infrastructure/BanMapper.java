@@ -5,9 +5,7 @@ import java.util.*;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
-public interface BanMapper
-        extends org.las.log.platform.retention.infrastructure.BusinessTextReader,
-                org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper {
+public interface BanMapper extends org.las.log.server.ServerRestrictions {
     record Ban(
             UUID banId,
             UUID principalId,
@@ -53,6 +51,9 @@ public interface BanMapper
     Ban lockBan(@Param("id") UUID id);
 
     List<Ban> history(@Param("principal") UUID principal, @Param("server") UUID server);
+
+    @Override
+    StoredBan storedBan(@Param("principal") UUID principal, @Param("server") UUID server);
 
     Ban storedActive(@Param("principal") UUID principal, @Param("server") UUID server);
 

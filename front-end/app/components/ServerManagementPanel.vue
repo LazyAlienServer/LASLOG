@@ -5,17 +5,19 @@ import {
   changeServerRole,
   createServer,
   editServer,
+  editServerPresentation,
   fetchManagedServers,
   fetchServer,
   fetchServerRoles,
 } from '~/utils/servers'
-import type { ManagedServers, ServerDetail, ServerLink, ServerRole } from '~/utils/servers'
+import type { ManagedServerDetail, ManagedServers, ServerDetail, ServerLink, ServerPresentationSettings, ServerRole } from '~/utils/servers'
 import type { LifecycleResult } from '~/utils/server-lifecycle'
 import type { ExecutionReference } from '~/utils/game-execution'
 
+const props = withDefaults(defineProps<{ initialServer?: string, initialAssignment?: string }>(), { initialServer: '', initialAssignment: '' })
 const session = useSession()
 const managed = shallowRef<ManagedServers | null>(null)
-const checked = shallowRef<ServerDetail | null>(null)
+const checked = shallowRef<ManagedServerDetail | null>(null)
 const roles = shallowRef<ServerRole[]>([])
 const selected = ref('')
 const creation = useServerCreation()
@@ -24,12 +26,13 @@ const { busy, error, run, reset } = usePanelRequest()
 const editorVersion = ref(0)
 const message = ref('')
 const execution = shallowRef<ExecutionReference | null>(null)
-const section = ref<'settings' | 'review' | 'entitlements' | 'bans' | 'lifecycle' | 'connections'>('settings')
+const section = ref<'settings' | 'review' | 'entitlements' | 'bans' | 'appeals' | 'lifecycle' | 'connections'>('settings')
 const sections = [
   { key: 'settings', label: '配置与管理员' },
   { key: 'review', label: '申请审核' },
   { key: 'entitlements', label: '权益与冷却' },
-  { key: 'bans', label: '封禁与申诉' },
+  { key: 'bans', label: '封禁' },
+  { key: 'appeals', label: '申诉' },
   { key: 'connections', label: '连接记录' },
   { key: 'lifecycle', label: '生命周期' },
 ] as const
@@ -83,11 +86,6 @@ function cooldownChanged() {
   invalidate()
   message.value =
     '已检查的精确冷却来源已提前结束，后续新增冷却仍有效。请重新读取服务器和本人申请状态；此操作未授予白名单。'
-}
-
-function banChanged(state: string) {
-  invalidate()
-  message.value = `封禁治理结果已确认：${state}。EXPIRED／MOOT表示到期或已无待决事项，不代表人工解封或接受。请重新读取封禁、申诉、申请和权益状态；解封不授予白名单，本地记录不是游戏执行回执。`
 }
 
 function lifecycleChanged(result: LifecycleResult) {
@@ -176,6 +174,17 @@ function saveEdit(operation: 'PROFILE' | 'RULES' | 'LINKS', name: string, summar
   })
 }
 
+function savePresentation(settings: ServerPresentationSettings) {
+  const current = checked.value
+  if (current?.state !== 'ACTIVE') return
+  return request(() => editServerPresentation(current, settings), result => {
+    checked.value = result
+    message.value = result.revision === current.revision
+      ? '输入未发生变化，已确认当前服务器版本。'
+      : '服务器展示设置已保存，游戏资格与网关配置未改变。'
+  })
+}
+
 watch(
   selected,
   () => {
@@ -199,6 +208,16 @@ watch(
   },
   { flush: 'sync' },
 )
+onMounted(async () => {
+  if (!props.initialServer) return
+  await loadList()
+  if (!live || !managed.value?.items.some(row => row.serverId === props.initialServer)) {
+    if (live && !error.value) error.value = '当前管理范围中没有此服务器。'
+    return
+  }
+  selected.value = props.initialServer
+  await loadDetail()
+})
 onBeforeUnmount(() => {
   live = false
   invalidate()
@@ -245,6 +264,7 @@ onBeforeUnmount(() => {
       <p>状态：{{ checked.state }} · 申请入口：{{ checked.intake }}（{{ checked.intake === 'OPEN' ? '开放' : '暂停' }}）</p>
       <p>已保存名称：{{ checked.name }}</p>
       <p class="server-text">已保存简介：{{ checked.summary ?? '未设置' }}</p>
+      <p class="server-text">已保存连接地址设置：{{ checked.presentation.connectionAddressOverride ?? '继承平台默认地址' }}</p>
       <details>
         <summary>已发布纯文本规则（版本 {{ checked.rulesVersion }}）</summary>
         <p class="server-text">{{ checked.rules ?? '尚未发布' }}</p>
@@ -266,7 +286,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="managed || selected || executionReference" class="resource-tabs" role="group" aria-label="服务器管理分区">
       <button
-        v-for="tab in sections"
+        v-for="tab in sections.filter(item => checked?.state !== 'ARCHIVED' || (item.key !== 'review' && item.key !== 'entitlements'))"
         :key="tab.key"
         type="button"
         :class="{ 'is-active': section === tab.key }"
@@ -286,6 +306,7 @@ onBeforeUnmount(() => {
       v-if="executionReference && (execution || section === 'lifecycle')"
       :key="`${executionReference.kind}:${executionReference.reference}`"
       :checked="executionReference"
+      :section="section"
     />
     <ServerDeletionPanel v-if="platform && section === 'lifecycle'" />
     <p v-if="checked?.state === 'ARCHIVED'">服务器已归档，普通配置与新增／延长白名单不可用；封禁与申诉治理继续。恢复后须另行检查规则与运行状态并明确开放申请入口。</p>
@@ -295,9 +316,11 @@ onBeforeUnmount(() => {
       :visible="section === 'settings'"
       :checked="checked"
       :roles="roles"
+      :initial-assignment="selected === initialServer ? initialAssignment : ''"
       :platform="platform"
       :busy="busy"
       @edited="message = ''"
+      @presentation="savePresentation"
       @role="saveRole"
       @intake="saveIntake"
       @edit="saveEdit"
@@ -305,7 +328,8 @@ onBeforeUnmount(() => {
     <p v-if="busy" role="status">正在确认服务器状态或提交，请等待。</p>
     <p v-if="error" role="alert" class="caption">{{ error }}</p>
     <p v-if="message" role="status" class="caption">{{ message }}</p>
-    <WhitelistReviewPanel v-if="checked?.state === 'ACTIVE' && section === 'review'" :server-ref="checked.serverId" />
+    <ServerQueuePanel v-if="checked?.state === 'ACTIVE' && section === 'review'" view="applications" title="申请审核" :fixed-server="checked.serverId" />
+    <ServerQueuePanel v-if="checked?.state === 'ACTIVE' && section === 'entitlements'" view="entitlements" title="当前有效白名单权益" :fixed-server="checked.serverId" />
     <EntitlementGovernancePanel
       v-if="checked?.state === 'ACTIVE' && section === 'entitlements'"
       :key="`${checked.serverId}:${checked.revision}`"
@@ -318,13 +342,8 @@ onBeforeUnmount(() => {
       :server-ref="checked.serverId"
       @changed="cooldownChanged"
     />
-    <BanManagementPanel
-      v-if="checked && section === 'bans'"
-      :key="`ban:${checked.serverId}:${checked.revision}`"
-      :server-ref="checked.serverId"
-      @execution="execution = $event"
-      @changed="banChanged"
-    />
+    <ServerQueuePanel v-if="checked && section === 'bans'" view="bans" title="服务器封禁" :fixed-server="checked.serverId" />
+    <ServerQueuePanel v-if="checked && section === 'appeals'" view="appeals" title="服务器封禁申诉" :fixed-server="checked.serverId" />
     <MinecraftConnectionPanel
       v-if="checked && section === 'connections'"
       :key="`connections:${checked.serverId}`"

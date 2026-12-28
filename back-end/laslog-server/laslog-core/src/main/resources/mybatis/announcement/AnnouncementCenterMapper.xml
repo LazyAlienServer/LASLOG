@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.announcement.AnnouncementMapper">
+    <resultMap id="centerRow" type="org.las.log.announcement.AnnouncementCenter$Row">
+        <constructor>
+            <arg column="id" javaType="java.util.UUID"/>
+            <arg column="scope_kind" javaType="java.lang.String"/>
+            <arg column="scope_id" javaType="java.util.UUID"/>
+            <arg column="scope_name" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="priority" javaType="java.lang.String"/>
+            <arg column="pin_position" javaType="java.lang.Integer"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+            <arg column="confirmation_revision" javaType="java.util.UUID"/>
+            <arg column="eligible" javaType="java.lang.Long"/>
+            <arg column="confirmed" javaType="java.lang.Long"/>
+            <arg column="version" javaType="java.lang.Long"/>
+            <arg column="total" javaType="_long"/>
+            <arg column="valid_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="confirmation" type="org.las.log.announcement.AnnouncementCenter$ConfirmationProjection">
+        <constructor>
+            <arg column="revision_id" javaType="java.util.UUID"/>
+            <arg column="eligible" javaType="_long"/>
+            <arg column="confirmed" javaType="_long"/>
+            <arg column="valid_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="audiencePerson" type="org.las.log.announcement.AnnouncementCenter$AudiencePerson">
+        <constructor>
+            <arg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="acknowledged" javaType="_boolean"/>
+            <arg column="acknowledged_at" javaType="java.time.Instant"/>
+            <arg column="handle" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="has_avatar" javaType="_boolean"/>
+            <arg column="kind" javaType="java.lang.String"/>
+            <arg column="valid_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="searchRow" type="org.las.log.announcement.AnnouncementCenter$SearchRow">
+        <constructor>
+            <arg column="id" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="search_summary" javaType="java.lang.String"/>
+            <arg column="scope_kind" javaType="java.lang.String"/>
+            <arg column="scope_name" javaType="java.lang.String"/>
+            <arg column="published_at" javaType="java.time.Instant"/>
+            <arg column="rank" javaType="_int"/>
+            <arg column="valid_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <sql id="publishedSearchFrom">
+        FROM laslog.announcements bulletin
+        <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+        <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+        <include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/>
+        JOIN laslog.announcement_revisions revision
+          ON revision.revision_id=bulletin.current_revision AND revision.announcement_id=bulletin.announcement_id
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="revision.title"/>
+            <property name="auxiliary" value="revision.search_summary"/>
+        </include>
+        WHERE bulletin.state='PUBLISHED' AND revision.ended_at IS NULL
+          AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
+          AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=bulletin.project_id)
+    </sql>
+    <select id="searchPublished" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT bulletin.announcement_id AS id, revision.title, revision.search_summary,
+               bulletin.scope_kind, coalesce(parent_server.name,parent_project.name) AS scope_name,
+               revision.published_at, relevance.rank, LEAST(bulletin.expires_at,guest.until) AS valid_until
+        <include refid="publishedSearchFrom"/>
+        ORDER BY relevance.rank, bulletin.updated_at DESC, bulletin.announcement_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countPublishedSearch" resultType="long" useCache="false" flushCache="true">
+        SELECT count(*) <include refid="publishedSearchFrom"/>
+    </select>
+    <sql id="centerOrder">
+        <if test="query.sort == 'NEWEST'">pin_position ASC NULLS LAST,</if>
+        <include refid="org.las.log.bulletin.BulletinScopeSql.order"/>
+    </sql>
+    <sql id="ackPopulation">
+        CROSS JOIN readers reader
+        <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+        <include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/>
+        LEFT JOIN laslog.announcement_acknowledgements ack
+            ON ack.revision_id=bulletin.confirmation_revision AND ack.principal_id=reader.principal_id
+        WHERE bulletin.confirmation_revision IS NOT NULL AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
+    </sql>
+    <sql id="readers">
+        SELECT p.principal_id, p.member AS is_member, coalesce(a.active,false) AS is_admin
+        FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+        LEFT JOIN laslog.platform_administrators a USING(principal_id)
+        WHERE NOT i.terminal AND NOT p.suspended
+    </sql>
+    <sql id="ackTarget">
+        SELECT announcement_id, server_id, project_id, scope_kind, visitor_admission,
+               current_revision AS confirmation_revision
+        FROM laslog.announcements WHERE announcement_id=#{id} AND current_revision=#{revision}
+          AND state='PUBLISHED' AND requires_ack AND (expires_at IS NULL OR expires_at&gt;#{at})
+    </sql>
+    <select id="center" resultMap="centerRow" useCache="false" flushCache="true">
+        WITH candidates AS (
+            SELECT bulletin.announcement_id AS id, bulletin.scope_kind,
+                   coalesce(bulletin.server_id,bulletin.project_id) AS scope_id,
+                   coalesce(parent_server.name,parent_project.name) AS scope_name,
+                   <include refid="org.las.log.announcement.AnnouncementReadSql.title"/> AS title,
+                   <include refid="org.las.log.announcement.AnnouncementReadSql.effectiveState"/> AS state,
+                   CASE WHEN bulletin.state&lt;&gt;'WITHDRAWN' THEN bulletin.priority END AS priority,
+                   CASE WHEN bulletin.state='PUBLISHED' AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
+                        THEN bulletin.pin_position END AS pin_position,
+                   bulletin.updated_at, bulletin.version,
+                   LEAST(CASE WHEN bulletin.state='PUBLISHED' AND bulletin.expires_at&gt;#{at} THEN bulletin.expires_at END,
+                       <choose>
+                           <when test="manageable">server_manager.until, project_manager.until</when>
+                           <otherwise>guest.until</otherwise>
+                       </choose>) AS access_until
+                   <if test="manageable">,bulletin.announcement_id,bulletin.server_id,bulletin.project_id,bulletin.visitor_admission,
+                       CASE WHEN bulletin.state='PUBLISHED' AND bulletin.requires_ack
+                                  AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
+                            THEN bulletin.current_revision END AS confirmation_revision</if>
+            FROM laslog.announcements bulletin
+            <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+            <choose>
+                <when test="manageable">
+                    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
+                </when>
+                <otherwise><include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/></otherwise>
+            </choose>
+            <include refid="org.las.log.announcement.AnnouncementReadSql.titleRevisions"/>
+            WHERE <choose>
+                <when test="manageable">
+                    bulletin.state&lt;&gt;'WITHDRAWN' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>
+                </when>
+                <otherwise>
+                    bulletin.state&lt;&gt;'DRAFT' AND (bulletin.state&lt;&gt;'WITHDRAWN' OR baseline.base_read)
+                    AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
+                </otherwise>
+            </choose>
+            AND (bulletin.state='WITHDRAWN' OR revision.title IS NOT NULL OR draft.title IS NOT NULL)
+            <include refid="org.las.log.bulletin.BulletinScopeSql.filters"/>
+            <if test="!query.archived and query.state != 'ARCHIVED'">AND (bulletin.state&lt;&gt;'ARCHIVED'
+                AND (bulletin.state&lt;&gt;'PUBLISHED' OR bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at}))</if>
+        ), authorized AS MATERIALIZED (
+            SELECT * FROM candidates
+            <where>
+                <include refid="org.las.log.bulletin.BulletinScopeSql.displayFilters"/>
+                <if test="query.priority != null">AND priority=#{query.priority}</if>
+            </where>
+        ), page AS MATERIALIZED (
+            SELECT * FROM authorized ORDER BY <include refid="centerOrder"/>
+            LIMIT #{query.paging.limit} OFFSET #{offset}
+        ), totals AS (
+            SELECT count(*) AS total,min(access_until) AS valid_until FROM authorized
+        )
+        <if test="manageable">
+            , readers AS (<include refid="readers"/>), progress AS (
+                SELECT bulletin.id AS progress_id,count(*) AS eligible,count(ack.principal_id) AS confirmed,
+                       min(guest.until) AS audience_until
+                FROM page bulletin <include refid="ackPopulation"/>
+                GROUP BY bulletin.id
+            )
+        </if>
+        SELECT page.id,scope_kind,scope_id,scope_name,title,state,priority,pin_position,updated_at,version,total,
+        <choose>
+            <when test="manageable">
+                confirmation_revision,coalesce(eligible,0) AS eligible,coalesce(confirmed,0) AS confirmed,
+                LEAST(valid_until,audience_until) AS valid_until
+            </when>
+            <otherwise>NULL::uuid AS confirmation_revision,NULL::bigint AS eligible,NULL::bigint AS confirmed,valid_until</otherwise>
+        </choose>
+        FROM totals LEFT JOIN page ON true
+        <if test="manageable">LEFT JOIN progress ON progress_id=page.id</if>
+        ORDER BY <include refid="centerOrder"/>
+    </select>
+    <select id="pinCenterPage" resultType="java.util.UUID" useCache="false" flushCache="true">
+        <include refid="org.las.log.announcement.AnnouncementReadSql.pinPage"/>
+    </select>
+    <select id="confirmation" resultMap="confirmation" useCache="false" flushCache="true">
+        WITH readers AS (<include refid="readers"/>), target AS (<include refid="ackTarget"/>), eligible AS (
+            SELECT count(*) AS eligible,count(ack.principal_id) AS confirmed,min(guest.until) AS valid_until
+            FROM target bulletin <include refid="ackPopulation"/>
+        )
+        SELECT confirmation_revision AS revision_id,eligible,confirmed,valid_until FROM target,eligible
+    </select>
+    <select id="currentAckPage" resultMap="audiencePerson" useCache="false" flushCache="true">
+        WITH readers AS (<include refid="readers"/>), target AS (<include refid="ackTarget"/>), eligible AS MATERIALIZED (
+            SELECT reader.principal_id, ack.acknowledged_at, reader.is_member, guest.until AS valid_until
+            FROM target bulletin <include refid="ackPopulation"/>
+            <if test="after != null">AND reader.principal_id&gt;#{after}</if>
+            ORDER BY reader.principal_id LIMIT #{limit}
+        )
+        SELECT e.principal_id,e.acknowledged_at IS NOT NULL AS acknowledged,e.acknowledged_at,
+            CASE WHEN NOT redaction.hidden THEN h.canonical_handle END AS handle,
+            CASE WHEN NOT redaction.hidden THEN f.display_name END AS display_name,
+            NOT redaction.hidden AND EXISTS(SELECT FROM laslog.profile_avatars av WHERE av.principal_id=e.principal_id) AS has_avatar,
+            CASE WHEN redaction.hidden THEN 'DELETED_USER' WHEN e.is_member THEN 'MEMBER' ELSE 'VISITOR' END AS kind,
+            e.valid_until
+        FROM eligible e JOIN laslog.platform_principals p USING(principal_id)
+        JOIN laslog.platform_profiles f USING(principal_id)
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=e.principal_id AND h.issuer=p.issuer AND h.is_current
+        CROSS JOIN LATERAL (SELECT laslog.profile_is_suppressed(e.principal_id) AS hidden) redaction
+        ORDER BY e.principal_id
+    </select>
+</mapper>

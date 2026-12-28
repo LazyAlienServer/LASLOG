@@ -1,16 +1,19 @@
 package org.las.log.server;
 
+import java.net.URI;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,7 +28,8 @@ public final class ServerManagementService {
             String revision,
             String rulesVersion,
             String rules,
-            List<ServerMapper.Link> links) {}
+            List<ServerLink> links,
+            ServerPresentation presentation) {}
 
     public record Item(
             UUID serverId,
@@ -53,8 +57,8 @@ public final class ServerManagementService {
     private record Context(EntryActor actor, Facts caller, boolean platform) {}
 
     private final ServerMapper mapper;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final ServerAssignmentLifecycle lifecycle;
     private final SsoAccessObservationService access;
@@ -66,8 +70,8 @@ public final class ServerManagementService {
 
     public ServerManagementService(
             ServerMapper mapper,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerAssignmentLifecycle lifecycle,
             SsoAccessObservationService access,
@@ -100,7 +104,7 @@ public final class ServerManagementService {
                 context -> {
                     if (!context.caller().member()) return new Managed(false, List.of());
                     var rows = mapper.managed(context.caller().id(), context.platform(), now());
-                    if (rows.size() > 100) unavailable();
+                    requireManagedLimit(rows.size());
                     var items =
                             rows.stream()
                                     .map(
@@ -117,15 +121,43 @@ public final class ServerManagementService {
                     if (!context.platform()) {
                         // A role that expires during this read invalidates the whole snapshot.
                         Instant at = now();
-                        for (var row : rows) {
-                            if (at.isBefore(row.assignmentStart())
-                                    || (row.assignmentEnd() != null
-                                            && !at.isBefore(row.assignmentEnd())))
-                                throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                        }
+                        for (var row : rows)
+                            requireManagedWindow(at, row.assignmentStart(), row.assignmentEnd());
                     }
                     return new Managed(context.platform(), items);
                 });
+    }
+
+    public boolean hasManagedServer(EntryActor actor) {
+        return browser(
+                actor,
+                List.of(),
+                false,
+                false,
+                context -> {
+                    if (!context.caller().member()) return false;
+                    var presence =
+                            mapper.managedPresence(
+                                    context.caller().id(), context.platform(), now());
+                    requireManagedLimit(presence.rowCount());
+                    if (!context.platform()) {
+                        // Every assignment in the capped snapshot must still be current.
+                        Instant at = now();
+                        if (presence.rowCount() != 0)
+                            requireManagedWindow(
+                                    at, presence.latestStart(), presence.earliestEnd());
+                    }
+                    return presence.rowCount() != 0;
+                });
+    }
+
+    private static void requireManagedLimit(long count) {
+        if (count > 100) unavailable();
+    }
+
+    private static void requireManagedWindow(Instant at, Instant start, Instant end) {
+        if (at.isBefore(start) || end != null && !at.isBefore(end))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
     public Detail detail(EntryActor actor, UUID id) {
@@ -152,7 +184,7 @@ public final class ServerManagementService {
                     readable(context, id, false);
                     var rows = mapper.assignments(id);
                     if (rows.size() > 100) unavailable();
-                    var people = new HashMap<UUID, ServerMapper.Person>();
+                    var people = new HashMap<UUID, ServerPerson>();
                     if (!rows.isEmpty())
                         for (var person :
                                 mapper.people(
@@ -207,8 +239,8 @@ public final class ServerManagementService {
                 requestId,
                 () -> {
                     confirm(confirmed);
-                    String normalized = ServerText.text(name, 64, true, false),
-                            about = ServerText.text(summary, 500, false, true);
+                    String normalized = InputText.text(name, 64, true, false),
+                            about = InputText.text(summary, 500, false, true);
                     if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
                     return browser(
                             actor,
@@ -270,8 +302,8 @@ public final class ServerManagementService {
                 requestId,
                 () -> {
                     confirm(confirmed);
-                    String normalized = ServerText.text(name, 64, true, false),
-                            about = ServerText.text(summary, 500, false, true);
+                    String normalized = InputText.text(name, 64, true, false),
+                            about = InputText.text(summary, 500, false, true);
                     return edit(
                             actor,
                             id,
@@ -289,6 +321,43 @@ public final class ServerManagementService {
                 });
     }
 
+    public Detail presentation(
+            EntryActor actor,
+            UUID id,
+            String address,
+            List<ServerPresentation.Field> fields,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return mutation(
+                actor,
+                id,
+                requestId,
+                () -> {
+                    confirm(confirmed);
+                    var normalized = ServerPresentation.normalize(address, fields);
+                    return edit(
+                            actor,
+                            id,
+                            "server.profile.update",
+                            expected,
+                            context -> {
+                                var current = ServerPresentation.from(mapper.presentation(id));
+                                if (!current.equals(normalized)) {
+                                    require(
+                                            mapper.updatePresentation(
+                                                    id,
+                                                    normalized.connectionAddressOverride(),
+                                                    normalized.fieldsJson(),
+                                                    now()));
+                                    record(context, id, "SERVER_PROFILE_CHANGED", requestId);
+                                    return view(mapper.get(id), normalized);
+                                }
+                                return view(mapper.get(id), current);
+                            });
+                });
+    }
+
     public Detail rules(
             EntryActor actor,
             UUID id,
@@ -302,7 +371,7 @@ public final class ServerManagementService {
                 requestId,
                 () -> {
                     confirm(confirmed);
-                    String body = ServerText.text(text, 10000, true, true);
+                    String body = InputText.text(text, 10000, true, true);
                     return edit(
                             actor,
                             id,
@@ -338,7 +407,7 @@ public final class ServerManagementService {
     public Detail resources(
             EntryActor actor,
             UUID id,
-            List<ServerMapper.Link> links,
+            List<ServerLink> links,
             boolean confirmed,
             String expected,
             String requestId) {
@@ -355,10 +424,10 @@ public final class ServerManagementService {
                             links.stream()
                                     .map(
                                             link ->
-                                                    new ServerMapper.Link(
-                                                            ServerText.text(
+                                                    new ServerLink(
+                                                            InputText.text(
                                                                     link.label(), 64, true, false),
-                                                            ServerText.url(link.url())))
+                                                            resourceUrl(link.url())))
                                     .toList();
                     return edit(
                             actor,
@@ -654,6 +723,10 @@ public final class ServerManagementService {
     }
 
     private Detail view(ServerMapper.Row row) {
+        return view(row, ServerPresentation.from(mapper.presentation(row.id())));
+    }
+
+    private Detail view(ServerMapper.Row row, ServerPresentation presentation) {
         var rule = row.rulesId() == null ? null : mapper.rules(row.rulesId());
         return new Detail(
                 row.id(),
@@ -664,7 +737,8 @@ public final class ServerManagementService {
                 Long.toString(row.revision()),
                 Long.toString(row.rulesVersion()),
                 rule == null ? null : rule.body(),
-                List.copyOf(mapper.links(row.id())));
+                List.copyOf(mapper.links(row.id())),
+                presentation);
     }
 
     private void record(Context context, UUID server, String action, String requestId) {
@@ -677,7 +751,7 @@ public final class ServerManagementService {
         UUID event = BusinessIds.at(time);
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 context.actor().issuer(),
                                 context.actor().subject(),
@@ -697,7 +771,7 @@ public final class ServerManagementService {
                     && (role.expiresAt() == null || now().isBefore(role.expiresAt())))
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "SERVER_CONFIGURATION_CHANGED", time));
+            require(entry.publish(event, recipient, "SERVER_CONFIGURATION_CHANGED", time));
     }
 
     private <T> T mutation(
@@ -726,7 +800,7 @@ public final class ServerManagementService {
                     Instant time = now();
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(time),
                                             actor.issuer(),
                                             actor.subject(),
@@ -777,6 +851,23 @@ public final class ServerManagementService {
 
     private static void active(ServerMapper.Row row) {
         if (!row.state().equals("ACTIVE")) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    private static String resourceUrl(String value) {
+        String normalized = InputText.text(value, 2048, true, false);
+        try {
+            var uri = URI.create(normalized);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null
+                    || !uri.equals(uri.normalize())
+                    || normalized.codePoints().anyMatch(Character::isWhitespace)) invalid();
+            String ascii = uri.toASCIIString();
+            if (ascii.length() > 2048) invalid();
+            return ascii;
+        } catch (IllegalArgumentException invalid) {
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        }
     }
 
     private static void reason(String reason, boolean confirmed) {

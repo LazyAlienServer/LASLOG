@@ -23,17 +23,38 @@
     <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,entitlement_id,expires_at FROM laslog.whitelist_direct_grant_receipts WHERE actor_id=#{actor} AND server_id=#{server} AND idempotency_key=#{key}</select>
     <insert id="insertReceipt">INSERT INTO laslog.whitelist_direct_grant_receipts VALUES(#{actor},#{server},#{key},#{fingerprint},#{entitlement},#{time},#{until})</insert>
     <select id="removalCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.whitelist_entitlements e WHERE principal_id=#{principal} AND server_id=#{server} AND state='ADMINISTRATIVE_REMOVAL' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='ADMINISTRATIVE_REMOVAL' AND s.source_id=e.entitlement_id)</select>
-    <resultMap id="extension" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$Extension"><constructor>
-        <arg column="extension_id" javaType="java.util.UUID"/><arg column="entitlement_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
-        <arg column="actor_principal_id" javaType="java.util.UUID"/><arg column="previous_expires_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="revision" javaType="_long"/><arg column="reason" javaType="java.lang.String"/><arg column="extended_at" javaType="java.time.Instant"/>
-    </constructor></resultMap>
-    <resultMap id="cooldownSource" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$CooldownSource"><constructor>
+    <resultMap id="extensionView" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$ExtensionView">
+        <constructor>
+            <arg column="extension_id" javaType="java.util.UUID"/>
+            <arg column="actor_principal_id" javaType="java.util.UUID"/>
+            <arg column="previous_expires_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+            <arg column="revision" javaType="_long"/>
+            <arg column="reason" javaType="java.lang.String"/>
+            <arg column="extended_at" javaType="java.time.Instant"/>
+            <arg column="reason_expires_at" javaType="java.time.Instant"/>
+            <arg column="reason_erased" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="cooldownSource" type="org.las.log.server.WhitelistCooldown$CooldownSource"><constructor>
         <arg column="kind" javaType="java.lang.String"/><arg column="source_id" javaType="java.util.UUID"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="cooldown_until" javaType="java.time.Instant"/>
     </constructor></resultMap>
     <update id="extend">UPDATE laslog.whitelist_entitlements SET expires_at=#{expires,jdbcType=TIMESTAMP_WITH_TIMEZONE},revision=revision+1 WHERE entitlement_id=#{id} AND state='ACTIVE'</update>
     <insert id="insertExtension">INSERT INTO laslog.whitelist_entitlement_extensions(extension_id,entitlement_id,principal_id,server_id,actor_principal_id,previous_expires_at,expires_at,revision,reason,extended_at) VALUES(#{extensionId},#{entitlementId},#{principalId},#{serverId},#{actorPrincipalId},#{previousExpiresAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{revision},#{reason},#{extendedAt})</insert>
     <insert id="insertRenewalExtension">INSERT INTO laslog.whitelist_entitlement_extensions VALUES(#{extension.extensionId},#{extension.entitlementId},#{extension.principalId},#{extension.serverId},#{extension.actorPrincipalId},#{extension.previousExpiresAt},#{extension.expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{extension.revision},#{extension.reason},#{extension.extendedAt},#{application})</insert>
-    <select id="extensions" resultMap="extension" useCache="false">SELECT * FROM laslog.whitelist_entitlement_extensions WHERE entitlement_id=#{id} ORDER BY revision DESC LIMIT 100</select>
+    <select id="extensions" resultMap="extensionView" useCache="false">
+        SELECT e.extension_id, e.actor_principal_id, e.previous_expires_at, e.expires_at,
+               e.revision, e.reason, e.extended_at, f.expires_at AS reason_expires_at, e.reason_erased
+        FROM (
+            SELECT extension_id, actor_principal_id, previous_expires_at, expires_at,
+                   revision, reason, extended_at, reason_erased
+            FROM laslog.whitelist_entitlement_extensions
+            WHERE entitlement_id=#{id} ORDER BY revision DESC LIMIT 100
+        ) e
+        LEFT JOIN laslog.business_text_fields f
+          ON f.resource_kind='EXTENSION' AND f.record_id=e.extension_id AND f.public_field='reason'
+        ORDER BY e.revision DESC
+    </select>
     <select id="cooldownSources" resultMap="cooldownSource" useCache="false">
         SELECT c.* FROM (
           SELECT CASE state WHEN 'WITHDRAWN' THEN 'WITHDRAWAL' ELSE 'REJECTION' END AS kind,application_id AS source_id,ended_at,ended_at+CASE state WHEN 'WITHDRAWN' THEN interval '24 hours' ELSE interval '168 hours' END AS cooldown_until FROM laslog.whitelist_applications WHERE principal_id=#{principal} AND server_id=#{server} AND state IN ('WITHDRAWN','REJECTED')
@@ -41,5 +62,15 @@
         ) c WHERE ended_at&lt;=#{time} AND cooldown_until&gt;#{time} AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind=c.kind AND s.source_id=c.source_id) ORDER BY kind,source_id LIMIT 101
     </select>
     <insert id="insertOverride">INSERT INTO laslog.whitelist_cooldown_overrides VALUES(#{id},#{principal},#{server},#{actor},#{digest},#{reason},#{time})</insert>
-    <insert id="insertOverrideSource">INSERT INTO laslog.whitelist_cooldown_override_sources VALUES(#{id},#{principal},#{server},#{source.kind},#{source.sourceId},#{source.endedAt},#{source.cooldownUntil})</insert>
+    <insert id="insertOverrideSources">
+        INSERT INTO laslog.whitelist_cooldown_override_sources
+            (override_id,principal_id,server_id,kind,source_id,source_ended_at,cooldown_until)
+        SELECT #{id},#{principal},#{server},s.kind,s.source_id,s.ended_at,s.cooldown_until
+        FROM (VALUES
+          <foreach collection="sources" item="source" separator=",">
+            (#{source.kind},#{source.sourceId}::uuid,#{source.endedAt}::timestamptz,#{source.cooldownUntil}::timestamptz)
+          </foreach>
+        ) AS s(kind,source_id,ended_at,cooldown_until)
+        ORDER BY s.kind,s.source_id
+    </insert>
 </mapper>

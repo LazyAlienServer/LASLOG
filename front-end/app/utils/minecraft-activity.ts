@@ -1,6 +1,6 @@
-import { decodeEnvelope, isRecord, requestJson } from './api'
+import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import type { Decoder } from './api'
-import { securityCursor } from './browser-sessions'
+import { protectedCursor } from './protected-page'
 
 export const historyRanges = { '24h': '过去 24 小时', '7d': '过去 7 天', '30d': '过去 30 天', year: '按年' } as const
 export const playtimeRanges = { today: '今天', '7d': '最近 7 天', '30d': '最近 30 天', year: '按年', all: '全部时间' } as const
@@ -8,9 +8,23 @@ export type HistoryRange = keyof typeof historyRanges
 export type PlaytimeRange = keyof typeof playtimeRanges
 export type ActivityStatus = 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE' | 'NOT_CONFIGURED'
 
-export interface ActivityPopulation { status: ActivityStatus, count: number | null, observedAt: string | null }
+export interface ActivityPopulation { status: ActivityStatus, count: number | null, roleCount: number | null, observedAt: string | null }
 export interface ActivityServer { serverId: string, name: string, population: ActivityPopulation }
 export interface ActivityOverview { overall: ActivityPopulation | null, servers: ActivityServer[] }
+export interface ActivityOnlineItem {
+  gameName: string | null
+  displayName: string | null
+  profileId: string | null
+  relationship: 'MEMBER' | 'VISITOR' | null
+  hasAvatar: boolean
+}
+export interface ActivityOnline {
+  status: ActivityStatus
+  observedAt: string | null
+  items: ActivityOnlineItem[]
+  nextCursor: string | null
+}
+export interface ActivityParticipation { today: number, week: number, month: number, participants: number, seconds: number }
 export interface ActivityPoint {
   at: string
   status: ActivityStatus
@@ -42,7 +56,9 @@ function decodePopulation(value: unknown): ActivityPopulation {
     || (value.count !== null && !whole(value.count)) || (value.observedAt !== null && !instant(value.observedAt))) {
     throw new Error('Invalid activity population')
   }
-  return { status: value.status, count: value.count, observedAt: value.observedAt }
+  const roleCount = value.roleCount ?? null
+  if (roleCount !== null && !whole(roleCount)) throw new Error('Invalid activity role count')
+  return { status: value.status, count: value.count, roleCount, observedAt: value.observedAt }
 }
 
 function isActivityServer(value: unknown): value is Record<string, unknown> & { serverId: string, name: string } {
@@ -58,6 +74,38 @@ function decodeOverview(value: unknown): ActivityOverview {
       return { serverId: item.serverId, name: item.name, population: decodePopulation(item.population) }
     }),
   }
+}
+
+function decodeOnline(value: unknown): ActivityOnline {
+  if (!isRecord(value) || !activityStatus(value.status) || (value.observedAt !== null && !instant(value.observedAt))
+    || !Array.isArray(value.items) || value.items.length > 20) throw new Error('Invalid online roster')
+  const { nextCursor } = value
+  if (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor || nextCursor.length > 2048)) {
+    throw new Error('Invalid online roster continuation')
+  }
+  return {
+    status: value.status,
+    observedAt: value.observedAt,
+    items: value.items.map((item): ActivityOnlineItem => {
+      if (!isRecord(item)) throw new Error('Invalid online player')
+      const { gameName, displayName, profileId, relationship, hasAvatar } = item
+      if ((gameName !== null && typeof gameName !== 'string') || (displayName !== null && typeof displayName !== 'string')
+        || (profileId !== null && (typeof profileId !== 'string' || !uuid.test(profileId)))
+        || (relationship !== null && relationship !== 'MEMBER' && relationship !== 'VISITOR')
+        || typeof hasAvatar !== 'boolean') throw new Error('Invalid online player')
+      return { gameName, displayName, profileId, relationship, hasAvatar }
+    }),
+    nextCursor,
+  }
+}
+
+function decodeParticipation(value: unknown): ActivityParticipation {
+  if (!isRecord(value)) throw new Error('Invalid activity participation')
+  const { today, week, month, participants, seconds } = value
+  if (!whole(today) || !whole(week) || !whole(month) || !whole(participants) || !whole(seconds)) {
+    throw new Error('Invalid activity participation metrics')
+  }
+  return { today, week, month, participants, seconds }
 }
 
 function decodeHistory(value: unknown): { points: ActivityPoint[] } {
@@ -108,14 +156,12 @@ function decodeLeaderboard(value: unknown): ActivityLeaderboard {
         || (item.displayName !== null && typeof item.displayName !== 'string')) throw new Error('Invalid leaderboard item')
       return { rank: item.rank, displayName: item.displayName, seconds: item.seconds }
     }),
-    nextCursor: securityCursor(value.nextCursor),
+    nextCursor: protectedCursor(value.nextCursor),
   }
 }
 
 function activityGet<T>(path: string, decode: Decoder<T>, signal: AbortSignal) {
-  return requestJson(path, decodeEnvelope(decode), {}, (input, init) =>
-    fetch(input, { ...init, signal: AbortSignal.any([signal, init.signal!]) }),
-  )
+  return requestJson(path, decodeEnvelope(decode), { signal })
 }
 
 function rangeQuery(range: HistoryRange | PlaytimeRange, year: number, scope?: string) {
@@ -125,8 +171,25 @@ function rangeQuery(range: HistoryRange | PlaytimeRange, year: number, scope?: s
   return query
 }
 
-export function fetchActivityOverview(signal: AbortSignal) {
-  return activityGet('/api/v1/minecraft/activity/overview', decodeOverview, signal)
+export function activityAccessDenied(error: unknown) {
+  return error instanceof ApiFailure && (error.status === 401 || error.status === 403 || error.status === 404)
+}
+
+export function fetchActivityOverview(signal: AbortSignal, limit?: number) {
+  const query = limit === undefined ? '' : `?limit=${limit}`
+  return activityGet(`/api/v1/minecraft/activity/overview${query}`, decodeOverview, signal)
+}
+
+export function fetchActivityOnline(scope: string, cursor: string | null, signal: AbortSignal) {
+  const query = new URLSearchParams()
+  if (scope !== 'all') query.set('serverId', scope)
+  if (cursor !== null) query.set('cursor', cursor)
+  return activityGet(`/api/v1/minecraft/activity/online${query.size ? `?${query}` : ''}`, decodeOnline, signal)
+}
+
+export function fetchActivityParticipation(scope: string, signal: AbortSignal) {
+  const query = scope === 'all' ? '' : `?${new URLSearchParams({ serverId: scope })}`
+  return activityGet(`/api/v1/minecraft/activity/participation${query}`, decodeParticipation, signal)
 }
 
 export function fetchActivityHistory(scope: string, range: HistoryRange, year: number, signal: AbortSignal) {

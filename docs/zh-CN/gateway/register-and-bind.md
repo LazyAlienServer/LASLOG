@@ -1,6 +1,6 @@
 # 登记网关并绑定端点
 
-LASLOG 平台管理员在 LASLOG 网页登记和绑定，代理运维人员在 Velocity 主机安装插件并保管凭据。本指南适用于 [LASLOG `0.1.0-rc.4`](../../releases/0.1.0-rc.4.md)，随完整包放在 `guide/gateway.md`。先按[运行手册](../operations/runbook.md)确认网页与后端配套，再按[配置说明](../operations/configuration.md#minecraft-网关与活动统计)启用网关功能。旧站点请按对应版本操作：[RC1 网关指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/zh-CN/gateway/register-and-bind.md) · [RC2 随包说明](../../releases/0.1.0-rc.2.md) · [RC3 同版指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.3/docs/zh-CN/gateway/register-and-bind.md)。创建服务器记录或绑定端点不会部署 Minecraft 服务。
+LASLOG 平台管理员在网页登记和绑定，代理运维人员在 Velocity 主机安装插件并保管凭据。本指南适用于 [LASLOG `0.2.0-rc.1` 候选](../../releases/0.2.0-rc.1.md)，随完整包放在 `guide/gateway.md`。先按[运行手册](../operations/runbook.md)确认网页和后端配套，再按[配置说明](../operations/configuration.md#minecraft-网关与活动统计)启用网关。已发布站点使用对应包内手册，或查 [0.1.0-rc.4 同版网关指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/gateway/register-and-bind.md)。创建服务器记录或绑定端点不会部署 Minecraft 服务。
 
 ## 登记并发现端点
 
@@ -8,9 +8,9 @@ LASLOG 平台管理员在 LASLOG 网页登记和绑定，代理运维人员在 V
 2. 在「网关管理」（`/admin/gateways`）的「接入网关」完成近期 SSO 密码验证，填写网关名称和原因，勾选确认，点「明确登记网关」。这一步不用填写服务器引用或目标映射。
 3. 立即安全保存一次性交付的服务凭据。通过运维管理的秘密存储，将凭据原值注入插件 `credential-environment` 指定的 Velocity 进程环境变量（样例为 `LASLOG_GATEWAY_CREDENTIAL`）。不要添加 `Bearer ` 前缀，也不要写入配置文件、聊天或日志。刷新或重放不能恢复秘密。登记响应不确定时先读取列表，不要直接再登记一个网关。
 4. 按 [LASVCPlugin `1.1.0-rc.2` 安装与配置](https://github.com/LazyAlienServer/LASVCPlugin/blob/v1.1.0-rc.2/docs/zh-CN/operations/configuration.md)使用官方 Velocity 4.1.0 build 22 和 `LASVCPlugin-1.1.0-rc.2-stock-all.jar`，配置样例须与插件同版。`plugins/lasvcplugin/gateway.properties` 的 `backend-uri` 指向 LASLOG 的 HTTPS 网关 API（如 `https://log.example.com/api/v1/gateway/`），不是 SSO。默认使用固定 LimboAPI；也可显式指定 `waiting-server`，指向受限的专用等候服。不要将等候服或其别名绑定为业务服。两种方式不自动回退。启动前预建 `journal-directory` 指定的受保护日志目录，故障时不要重置。
-5. 启动已配置的代理。插件会上报 Velocity 目标名称及连接地址。回到「网关管理」，点「读取网关列表」，在对应名称旁点「检查」，再点「读取端点与可绑定服务器」。发现端点不会自动创建业务服务器或建立绑定。
+5. 启动已配置的代理。插件会上报 Velocity 目标名称及连接地址。回到「网关管理」，点「读取网关列表」，在对应名称旁点「检查」。可在「概览」重新查看接入指南并核对已上报事实；保存凭据和插件配置只能由运维人员手动确认。进入「端点管理」，点「读取端点与可绑定服务器」。发现端点不会自动创建业务服务器或建立绑定。平台管理员也可在服务器设置中读取所选服务器的绑定摘要，点开确切网关及端点；服务器设置不披露端点地址或维护绑定。
 
-当前 LASLOG 后端只配置一个浏览器入口 `laslog.sso.public-origin`（模板用 `LASLOG_SSO_PUBLIC_ORIGIN`）；SSO 回调和 Minecraft 确认链接都使用它。RC1 升级按[会话配置迁移](../operations/independent-browser-sessions.md#从-rc1-迁移-sso-配置)移动旧浏览器来源。若更早的后端配置仍有 `laslog.gateway.binding.confirmation-origin`，不要带入。Velocity 插件的 `confirmation-origin` 则仍须设置为同一 HTTPS 来源，用来校验收到的确认链接。
+当前 LASLOG 后端只配置一个浏览器入口 `laslog.sso.public-origin`（模板用 `LASLOG_SSO_PUBLIC_ORIGIN`）；SSO 回调和 Minecraft 确认链接都使用它。旧 LASLOG `0.1.0-rc.1` 先按[已发布 0.1.0-rc.4 升级指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md#已有站点)处理旧来源配置；不要带入 `laslog.gateway.binding.confirmation-origin`。Velocity 插件的 `confirmation-origin` 仍须设为同一 HTTPS 来源，用来校验收到的确认链接。
 
 可选的 [Minecraft 活动统计](../operations/runbook.md#启用-minecraft-活动统计)默认关闭，由配对的 LASLOG 后端启用。插件沿用当前网关凭据和 HTTPS 入口，不另设心跳配置；采集状态不改变准入结果。
 
@@ -22,7 +22,7 @@ LASLOG 平台管理员在 LASLOG 网页登记和绑定，代理运维人员在 V
 
 ## 轮换凭据或终态撤销网关
 
-1. 在 `/admin/gateways` 读取列表，选择准确的网关，再点**读取当前凭据详情**。核对状态、版本、凭据代次及端点绑定派生的服务器范围。如需重新验证密码，在同一次浏览器登录中完成近期密码认证，然后重新读取详情。认证返回不会自动提交任何操作。
+1. 在 `/admin/gateways` 读取列表，选择准确的网关，打开「凭据与安全」，再点**读取当前凭据详情**。核对状态、版本、凭据代次及端点绑定派生的服务器范围。如需重新验证密码，在同一次浏览器登录中完成近期密码认证，然后重新读取详情。认证返回不会自动提交任何操作。
 2. 选择**轮换凭据**或**终态撤销网关**，填写原因，再明确确认已检查的版本。轮换立即停用旧凭据，不改变派生范围；请通过安全渠道向代理运维人员交付仅显示一次的新凭据。本页不安装凭据或重启代理。撤销不可恢复，立即停用凭据并清除范围，不签发新凭据。
 3. 版本被拒绝时须重读后重新确认。结果不确定时，可先读取当前详情，再决定是否明确重试保留的原命令。已提交的操作只返回回执，不会重放秘密；放弃原命令不会撤销可能已提交的操作。页面不会自动重试。
 4. 操作后先重新读取当前网关详情，再检查端点。如游戏执行待确认，请另行读取执行状态；撤销提交或待处理回执不证明任何玩家已物理断开。

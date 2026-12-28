@@ -34,6 +34,16 @@ const busy = ref(false)
 const error = ref('')
 let generation = 0
 
+const impact = useOperationImpact(() => {
+  if (!checked.value || props.disabled || command.value || action.value !== 'REQUEST' || !actions.value.includes('REQUEST')) return null
+  return {
+    action: props.platformReview && !props.owner ? 'PROJECT_DELETE_INTERVENTION' : 'PROJECT_DELETE',
+    scopeId: props.projectId, targetId: props.projectId,
+    versions: [checked.value.managementVersion, checked.value.ownerSetVersion],
+    intent: `${context.value}:${reason.value}`,
+  }
+}, () => { confirmed.value = false })
+
 function clear() {
   generation++
   checked.value = null
@@ -102,6 +112,7 @@ function expected(original: Command): SettingsAction {
 
 async function submit(retry = false) {
   if (busy.value) return
+  if (!retry && action.value === 'REQUEST' && (!confirmed.value || !await impact.verify() || !confirmed.value)) return
   const original = retry
     ? command.value
     : checked.value && !props.disabled && confirmed.value && actions.value.includes(action.value) && !command.value
@@ -243,9 +254,18 @@ onBeforeUnmount(clear)
           <label for="project-deletion-reason">暂缓治理理由（单行必填，最多512码点）</label>
           <input id="project-deletion-reason" v-model="reason" :disabled="busy || disabled" autocomplete="off" />
         </template>
+        <OperationImpact
+          v-if="action === 'REQUEST'"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || disabled"
+          @inspect="impact.inspect"
+        />
         <label class="checkbox-label">
-          <input v-model="confirmed" type="checkbox" :disabled="busy || disabled" />确认对已检查的精确项目、删除请求及版本执行所选操作，理解原截止与不可逆边界。</label>
-        <button class="button secondary" :disabled="busy || disabled || !confirmed">明确提交项目删除治理</button>
+          <input v-model="confirmed" type="checkbox" :disabled="busy || disabled || (action === 'REQUEST' && (!impact.ready.value || impact.pending.value))" />确认对已检查的精确项目、删除请求及版本执行所选操作，理解原截止与不可逆边界。</label>
+        <button class="button secondary" :disabled="busy || disabled || !confirmed || impact.pending.value">明确提交项目删除治理</button>
       </template>
     </form>
     <div v-if="command" class="entry-confirm">

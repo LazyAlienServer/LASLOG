@@ -7,12 +7,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.PlatformAuthority;
 import org.las.log.gateway.login.OfficialNameProfiles;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /** High-impact shared legacy route governance; never binding or SSO administration. */
@@ -30,7 +31,7 @@ public final class LegacyRouteService {
             boolean repeated) {}
 
     private final LegacyRouteMapper mapper;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -40,7 +41,7 @@ public final class LegacyRouteService {
 
     public LegacyRouteService(
             LegacyRouteMapper mapper,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
@@ -152,7 +153,7 @@ public final class LegacyRouteService {
                     require(mapper.operationInsert(operation, principal, result, at, retain));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             issuer,
                                             actor.subject(),

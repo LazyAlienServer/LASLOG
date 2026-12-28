@@ -1,24 +1,24 @@
 package org.las.log.announcement;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.util.*;
 import org.las.log.platform.visitor.*;
 import org.las.log.platform.visitor.VisitorCapability.ScopeType;
 import org.las.log.project.*;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 
 public final class AnnouncementVisitorResourceOwner implements VisitorResourceOwner {
     private final AnnouncementMapper announcements;
-    private final ProjectMembershipMapper projects;
-    private final ServerMapper servers;
+    private final ProjectVisitorResourceOwner projects;
+    private final ServerScopes servers;
     private final TimeAuthority time;
 
     public AnnouncementVisitorResourceOwner(
             AnnouncementMapper announcements,
-            ProjectMembershipMapper projects,
-            ServerMapper servers,
+            ProjectVisitorResourceOwner projects,
+            ServerScopes servers,
             TimeAuthority time) {
         this.announcements = announcements;
         this.projects = projects;
@@ -50,26 +50,17 @@ public final class AnnouncementVisitorResourceOwner implements VisitorResourceOw
             parent = scope(row);
         } else if (capability == VisitorCapability.PROJECT_CONTENT_READ
                 && row.projectId() != null) {
-            var p = projects.share(row.projectId());
+            var p = projects.shareParent(row.projectId());
             if (p == null) return null;
-            boolean suspended =
-                    p.suspensionImposed()
-                            && (p.suspensionUntil() == null
-                                    || time.instant().isBefore(p.suspensionUntil()));
-            parent =
-                    new Scope(
-                            ScopeType.PROJECT,
-                            p.projectId(),
-                            Long.toString(p.managementVersion()),
-                            !suspended && !projects.executing(p.projectId()));
+            parent = p.scope();
             return new Resource(
                     id,
                     parent,
                     Long.toString(row.version()),
-                    available(row) && parent.assignable(),
-                    row.visitorAdmission() && p.visitorAdmission());
+                    available(row) && p.usable(),
+                    row.visitorAdmission() && p.visitorAdmitted());
         } else if (capability == VisitorCapability.SERVER_CONTENT_READ && row.serverId() != null) {
-            var s = servers.share(row.serverId());
+            var s = servers.shareScope(row.serverId());
             if (s == null) return null;
             parent =
                     new Scope(

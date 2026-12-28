@@ -15,7 +15,7 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 sys.dont_write_bytecode = True
 from database import laslog_db as db
@@ -24,6 +24,9 @@ from database.laslog_db import Blocked, require
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '@LASLOG_VERSION@'
 HOST = ROOT / f'backend/laslog-server-{VERSION}-host-tool.jar'
+APPLICATION = ROOT / f'backend/laslog-server-{VERSION}.jar'
+CREDIT_REVIEW = ROOT / 'tools/community-preflight/work-credit-v103.sql'
+STAGE_SOURCES = {93: 88, 94: 93, 102: 94, 105: 102}
 ENDPOINTS = {'AUTHORIZATION_URI': '/oauth2/authorize', 'TOKEN_URI': '/oauth2/token',
              'JWK_SET_URI': '/oauth2/jwks', 'END_SESSION_URI': '/connect/logout',
              'REVOCATION_URI': '/oauth2/revoke', 'ACCESS_QUERY_BASE_URI': ''}
@@ -46,7 +49,9 @@ def check_package():
         files.add(relative)
     require({'web-dist/index.html', 'deploy/laslog.py', 'deploy/database/laslog_db.py',
              'deploy/configure.toml', 'deploy/website.py',
-             'provenance/release.json', f'backend/laslog-server-{VERSION}.jar',
+             'tools/community-preflight/fixed-project-policy-review.py',
+             CREDIT_REVIEW.relative_to(ROOT).as_posix(),
+             'provenance/release.json', 'backend/' + APPLICATION.name,
              'backend/' + HOST.name, 'backend/' + db.CORE.name} <= files,
             'Incomplete delivery. Do not mix release directories.')
     for folder in ('backend', 'web-dist', 'config', 'deploy', 'tools', 'guide', 'provenance'):
@@ -160,6 +165,91 @@ def make_settings(cfg, business, ledger, ledger_id, store, store_id, key):
     return {'application.yml': application, 'host-tool.yml': host}
 
 
+def storage_marker(store):
+    marker = store / '.laslog-store-id'
+    require(not marker.is_symlink() and marker.is_file() and marker.stat().st_size == 37,
+            'Missing or invalid private storage identity marker.')
+    value = marker.read_bytes().decode('ascii')
+    key = UUID(value[:-1])
+    require(key.int != 0 and value == str(key) + '\n', 'Invalid private storage identity marker.')
+    return str(key)
+
+
+def approval(args):
+    if not args.approval_stdin:
+        return '', ''
+    require(args.target == 94, 'Approval is accepted only for the V94 hop.')
+    require(not sys.stdin.isatty(), 'Provide protected V94 approval JSON on stdin; do not paste it into a terminal.')
+    raw = sys.stdin.buffer.read(1025)
+    require(len(raw) <= 1024, 'V94 approval JSON exceeds the input limit.')
+    data = json.loads(raw, object_pairs_hook=unique)
+    require(isinstance(data, dict) and data.keys() == {'digest', 'case'}
+            and all(isinstance(value, str) for value in data.values())
+            and re.fullmatch(r'[0-9a-f]{64}', data['digest'])
+            and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}', data['case']),
+            'Provide a lowercase SHA-256 digest and the exact restricted case reference.')
+    return data['digest'], data['case']
+
+
+def check_upgrade_state(pg, scripts, args, expected, store_id):
+    version, checkpoint, head = db.inspect(pg, scripts, args.ledger_id)
+    require(version == expected, f'This hop requires official V{expected} history; found '
+            f'{"V" + str(version) if version else "an empty business database"}.')
+    require(checkpoint == [args.ledger_id, head],
+            'Staged upgrade requires the current independent ledger head to be fully replayed; follow recovery first.')
+    target, identity = pg.read(db.BUSINESS, db.TARGET + db.STORE_ID)
+    pg.verify_target(db.BUSINESS, target)
+    require(identity == store_id, 'The private storage volume does not match the business database.')
+
+
+def require_clear_credit_review(pg):
+    # The bundled report emits one Boolean here, with no identifiers or per-principal arrays.
+    rows = pg.query(db.BUSINESS, '\\set laslog_upgrade_gate 1\n' + CREDIT_REVIEW.read_text('utf-8'))
+    require(len(rows) == 1 and type(rows[0]) is bool,
+            'V103 review output is incomplete; keep V102 and check the isolated target.')
+    require(rows[0],
+            'V103 review has unresolved findings; keep V102 and review work-credit-v103.sql offline.')
+
+
+def upgrade_stage(args):
+    require(os.geteuid() != 0, 'Use the non-root deployment account for offline upgrades.')
+    digest, case = approval(args)
+    private(args.service_file)
+    private(args.storage, directory=True)
+    db.check_ledger_uuid(args.ledger_id)
+    scripts = db.approved_files()
+    core_entry = 'BOOT-INF/lib/' + db.CORE.name
+    with ZipFile(APPLICATION) as app, db.CORE.open('rb') as core:
+        entries = [member for member in app.infolist() if member.filename == core_entry]
+        require(len(entries) == 1 and not entries[0].is_dir(), 'Expected one embedded core in the application JAR.')
+        with app.open(entries[0]) as embedded:
+            require(hashlib.file_digest(embedded, 'sha256').digest() == hashlib.file_digest(core, 'sha256').digest(),
+                    'Application and reviewed migration inventory do not belong to the same release.')
+    pg = db.Postgres(args)
+    business = database_settings(pg.profiles[db.BUSINESS])
+    database_settings(pg.profiles[db.LEDGER])
+    store_id = storage_marker(args.storage)
+    source = STAGE_SOURCES[args.target]
+    check_upgrade_state(pg, scripts, args, source, store_id)
+    if args.target == 105:
+        require_clear_credit_review(pg)
+
+    # Release-owned boot JAR and fixed target; the exact business tuple and one-shot approval
+    # go only over a private pipe. Do not inherit Java/Spring/Flyway configuration or log JDBC output.
+    result = subprocess.run(['java', '-jar', str(APPLICATION), '--offline-community-upgrade', str(args.target)],
+                            input='\n'.join((business['url'], business['username'], business['password'],
+                                            digest, case, '')).encode('ascii'),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            env={'PATH': os.environ.get('PATH', os.defpath)}, cwd=ROOT, check=False)
+    if result.returncode:
+        guidance = {94: ' Verify V94 blockers and the exact current approved digest and case.',
+                    105: ' Recheck V103 attribution findings and expiry.'}.get(args.target, '')
+        raise Blocked('The packaged Flyway hop did not complete. Keep writers fenced and inspect the isolated history '
+                      'before retrying.' + guidance)
+    check_upgrade_state(pg, scripts, args, args.target, store_id)
+    print(f'UPGRADE_STAGE_OK V{source}->V{args.target}; no application or workers started.')
+
+
 def prepare(args):
     private(args.service_file)
     cfg = registration(args.handoff)
@@ -174,11 +264,14 @@ def prepare(args):
     ledger = database_settings(pg.profiles[db.LEDGER])
     require(len({business['password'], ledger['password'], cfg['CLIENT_SECRET'], cfg['ACCESS_CLIENT_SECRET'],
                  cfg['REVOCATION_SYNC_CLIENT_SECRET']}) == 5, 'Database and SSO secrets must all be distinct.')
-    version, checkpoint, head = db.inspect(pg, db.approved_files(), args.ledger_id)
+    scripts = db.approved_files()
+    version, checkpoint, head = db.inspect(pg, scripts, args.ledger_id)
     fresh = args.command == 'init'
     if not fresh:
         require((args.mode == 'first-start') == (version == 0),
                 'Wrong preflight mode: first-start requires an empty business DB; upgrade requires existing history.')
+        require(not version or version == max(scripts),
+                'Managed startup requires a completed staged upgrade for an existing site. Run upgrade-stage offline.')
     if fresh:
         private(target.parent, True)
         require(not version and head == 0 and not any(store.iterdir()), 'New installation requires empty storage and databases.')
@@ -195,11 +288,8 @@ def prepare(args):
         if not version:
             require(not any(store.iterdir()), 'Unregistered populated volume; do not initialize.')
         else:
-            marker = store / '.laslog-store-id'
-            require(version >= 88 and not marker.is_symlink() and marker.is_file() and marker.stat().st_size == 37
-                    and marker.read_bytes() == (store_id + '\n').encode(), 'Wrong volume or unsupported pre-RC1 site.')
-            target_info, identity, streams = pg.read(db.BUSINESS, db.TARGET + '''
-SELECT coalesce((SELECT to_json(store_id) FROM laslog.content_file_store WHERE singleton), 'null');
+            require(storage_marker(store) == store_id, 'Wrong private storage volume.')
+            target_info, identity, streams = pg.read(db.BUSINESS, db.TARGET + db.STORE_ID + '''
 SELECT coalesce(json_agg(json_build_array(issuer,recipient,epoch,fence)), '[]') FROM laslog.formal_streams;
 ''')
             pg.verify_target(db.BUSINESS, target_info)
@@ -253,6 +343,13 @@ def main():
             sub.add_argument('--confirm', choices=['new-site'], required=True)
         else:
             sub.add_argument('--mode', choices=['first-start', 'upgrade'], required=True)
+    stage = commands.add_parser('upgrade-stage', allow_abbrev=False,
+                                help='Apply one fixed community schema hop offline; do not start the application.')
+    stage.add_argument('--target', type=int, choices=STAGE_SOURCES, required=True)
+    for name in ('storage', 'service-file', 'psql'):
+        stage.add_argument('--' + name, type=Path, required=True)
+    stage.add_argument('--ledger-id', required=True)
+    stage.add_argument('--approval-stdin', action='store_true', help='Read protected V94 approval JSON from stdin.')
     host = commands.add_parser('host')
     host.add_argument('--config', type=Path, required=True)
     host.add_argument('action', choices=['bootstrap', 'recovery', 'confirm', 'confirm-operation', 'close'])
@@ -280,7 +377,10 @@ def main():
             environment['SPRING_CONFIG_ADDITIONAL_LOCATION'] = config.as_uri()
             command = ['issue', args.action.upper()] if issue else [args.action, str(args.reference)]
             return subprocess.call(['java', '-jar', HOST, *command], env=environment, cwd=ROOT)
-        prepare(args)
+        if args.command == 'upgrade-stage':
+            upgrade_stage(args)
+        else:
+            prepare(args)
         return 0
     except Blocked as error:
         print('BLOCKED:', error, file=sys.stderr)

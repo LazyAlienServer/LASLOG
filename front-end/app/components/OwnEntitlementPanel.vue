@@ -7,7 +7,7 @@ import type { OwnEntitlement } from '~/utils/whitelist-review'
 import { fetchOwnSupport } from '~/utils/entitlement-support'
 import type { EntitlementSupport } from '~/utils/entitlement-support'
 
-const props = defineProps<{ serverRef: string }>()
+const props = defineProps<{ serverRef: string, focused?: boolean }>()
 const emit = defineEmits<{ ended: [] }>()
 const session = useSession()
 const rows = shallowRef<OwnEntitlement[] | null>(null)
@@ -145,6 +145,7 @@ watch(
   },
   { flush: 'sync' },
 )
+onMounted(() => { if (props.focused) void load() })
 onBeforeUnmount(() => {
   live = false
   invalidate()

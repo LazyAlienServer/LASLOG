@@ -3,10 +3,10 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,9 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class WhitelistEntitlementLifecycle {
     private final WhitelistReviewMapper mapper;
     private final ServerMapper servers;
-    private final EntryMapper entry;
-    private final GovernanceMapper governance;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformJournal journal;
+    private final AuthorityRevision governance;
+    private final AuthorizationSubjects facts;
     private final Clock clock;
     private final TransactionTemplate tx;
     private final WhitelistApplicationLifecycle applications;
@@ -28,16 +28,16 @@ public final class WhitelistEntitlementLifecycle {
     public WhitelistEntitlementLifecycle(
             WhitelistReviewMapper mapper,
             ServerMapper servers,
-            EntryMapper entry,
-            GovernanceMapper governance,
-            AuthorizationFactsMapper facts,
+            PlatformJournal journal,
+            AuthorityRevision governance,
+            AuthorizationSubjects facts,
             Clock clock,
             PlatformTransactionManager transactions,
             WhitelistApplicationLifecycle applications,
             EntitlementGovernanceMapper extensions) {
         this.mapper = mapper;
         this.servers = servers;
-        this.entry = entry;
+        this.journal = journal;
         this.governance = governance;
         this.facts = facts;
         this.clock = clock;
@@ -75,8 +75,8 @@ public final class WhitelistEntitlementLifecycle {
         if (actor == null) require(mapper.systemAudit(change));
         else
             require(
-                    entry.audit(
-                            new EntryMapper.Audit(
+                    journal.audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     actor.issuer(),
                                     actor.subject(),
@@ -100,7 +100,7 @@ public final class WhitelistEntitlementLifecycle {
                     && (role.expiresAt() == null || now().isBefore(role.expiresAt())))
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "WHITELIST_ENTITLEMENT_CHANGED", time));
+            require(journal.publish(event, recipient, "WHITELIST_ENTITLEMENT_CHANGED", time));
     }
 
     public void end(WhitelistReviewMapper.Entitlement row, String state) {

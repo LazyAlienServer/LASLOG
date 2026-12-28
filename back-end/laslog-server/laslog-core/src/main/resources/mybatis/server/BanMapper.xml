@@ -11,7 +11,19 @@
  <select id="ban" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE ban_id=#{id}</select>
  <select id="lockBan" resultMap="ban" useCache="false" flushCache="true">SELECT * FROM laslog.server_bans WHERE ban_id=#{id} FOR UPDATE</select>
  <select id="history" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE principal_id=#{principal} AND server_id=#{server} ORDER BY created_at DESC,ban_id DESC LIMIT 100</select>
- <select id="storedActive" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE principal_id=#{principal} AND server_id=#{server} AND state='ACTIVE'</select>
+ <resultMap id="storedBan" type="org.las.log.server.ServerRestrictions$StoredBan">
+     <constructor>
+         <arg column="ban_id" javaType="java.util.UUID"/>
+         <arg column="created_at" javaType="java.time.Instant"/>
+         <arg column="expires_at" javaType="java.time.Instant"/>
+         <arg column="revision" javaType="_long"/>
+     </constructor>
+ </resultMap>
+ <sql id="activeForHolder">FROM laslog.server_bans WHERE principal_id=#{principal} AND server_id=#{server} AND state='ACTIVE'</sql>
+ <select id="storedActive" resultMap="ban" useCache="false">SELECT * <include refid="activeForHolder"/></select>
+ <select id="storedBan" resultMap="storedBan" useCache="false">
+     SELECT ban_id, created_at, expires_at, revision <include refid="activeForHolder"/>
+ </select>
  <select id="due" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE state='ACTIVE' AND expires_at&lt;=#{time} ORDER BY server_id,ban_id LIMIT #{limit}</select>
  <insert id="insertBan">INSERT INTO laslog.server_bans VALUES(#{banId},#{principalId},#{serverId},#{creatorId},#{reason},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state},#{revision},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{endingActorId,jdbcType=OTHER},#{endingReason,jdbcType=VARCHAR},#{emailStatus})</insert>
  <update id="endBan">UPDATE laslog.server_bans SET state=#{state},revision=revision+1,ended_at=#{time},ending_actor_id=#{actor,jdbcType=OTHER},ending_reason=#{reason,jdbcType=VARCHAR} WHERE ban_id=#{id} AND state='ACTIVE'</update>

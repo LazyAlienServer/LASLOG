@@ -7,7 +7,6 @@ public record ProjectRoleAssignmentRow(
         UUID assignmentId,
         UUID projectId,
         UUID principalId,
-        UUID roleId,
         Instant createdAt,
         Instant expiresAt,
         Instant endedAt,

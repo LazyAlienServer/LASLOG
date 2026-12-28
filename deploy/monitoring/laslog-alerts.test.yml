@@ -106,3 +106,207 @@ tests:
             exp_annotations:
               summary: LASLOG readiness probe samples are missing
               description: No readiness probe samples were recorded for 3 minutes. Check Blackbox Exporter and Prometheus scrape config.
+      - eval_time: 4m
+        alertname: LasExternalHttpsProbeMissing
+        exp_alerts:
+          - exp_labels: { job: las-external-https, severity: critical }
+            exp_annotations:
+              summary: External HTTPS probe samples are missing
+              description: Check the off-host Blackbox Exporter and Prometheus scrape configuration.
+
+  # A healthy scrape or a healthy sibling is not evidence that this host exports both clock signals.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="las-hosts-linux",instance="app:9100"}'
+        values: '1x5'
+      - series: 'up{job="las-hosts-linux",instance="db:9100"}'
+        values: '1x5'
+      - series: 'up{job="las-hosts-linux",instance="offline:9100"}'
+        values: '0x5'
+      - series: 'node_timex_sync_status{job="las-hosts-linux",instance="app:9100"}'
+        values: '1x5'
+      - series: 'node_timex_sync_status{job="las-hosts-linux",instance="db:9100"}'
+        values: '1x5'
+      - series: 'node_timex_offset_seconds{job="las-hosts-linux",instance="app:9100"}'
+        values: '0.01 stale _ _ 0.01 0.01'
+      - series: 'node_timex_offset_seconds{job="las-hosts-linux",instance="db:9100"}'
+        values: '0.01x5'
+      - series: 'up{job="las-hosts-windows",instance="win:9182"}'
+        values: '1x5'
+      - series: 'windows_time_computed_time_offset_seconds{job="las-hosts-windows",instance="win:9182"}'
+        values: '0 stale _ _ 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostTimeMetricsMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HostTimeMetricsMissing
+        exp_alerts:
+          - exp_labels: { job: las-hosts-linux, instance: 'app:9100', severity: critical }
+            exp_annotations: &host_time_missing
+              summary: Host exporter is missing required clock metrics
+              description: Check the Linux timex or Windows time collector and scrape filters on this host. Missing samples do not establish UTC accuracy.
+          - exp_labels: { job: las-hosts-windows, instance: 'win:9182', severity: critical }
+            exp_annotations: *host_time_missing
+      - eval_time: 4m
+        alertname: HostTimeMetricsMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HostExporterUnavailable
+        exp_alerts:
+          - exp_labels: { job: las-hosts-linux, instance: 'offline:9100', severity: critical }
+            exp_annotations:
+              summary: Host exporter scrape unavailable
+              description: Host UTC and disk metrics cannot be collected. Check node_exporter or windows_exporter and host reachability.
+
+  # Linux reports an error for one mount while still exporting valid root capacity. On other
+  # hosts, filtered volumes and free/size samples from different volumes must not hide a gap.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="las-hosts-linux",instance="app:9100"}'
+        values: '1x6'
+      - series: 'node_filesystem_size_bytes{job="las-hosts-linux",instance="app:9100",device="/dev/sda",fstype="ext4",mountpoint="/"}'
+        values: '100x6'
+      - series: 'node_filesystem_avail_bytes{job="las-hosts-linux",instance="app:9100",device="/dev/sda",fstype="ext4",mountpoint="/"}'
+        values: '50x6'
+      - series: 'node_filesystem_device_error{job="las-hosts-linux",instance="app:9100",device="/dev/sdb",fstype="ext4",mountpoint="/srv/storage",device_error="permission denied"}'
+        values: '1 stale _ _ _ _ _'
+      - series: 'node_filesystem_device_error{job="las-hosts-linux",instance="app:9100",device="/dev/sdb",fstype="ext4",mountpoint="/srv/storage",device_error="stale file handle"}'
+        values: '_ 1 1 stale _ _ _'
+      - series: 'up{job="las-hosts-linux",instance="db:9100"}'
+        values: '1x6'
+      - series: 'node_filesystem_size_bytes{job="las-hosts-linux",instance="db:9100",device="/dev/sda",fstype="vfat",mountpoint="/boot/efi"}'
+        values: '100x6'
+      - series: 'node_filesystem_avail_bytes{job="las-hosts-linux",instance="db:9100",device="/dev/sda",fstype="vfat",mountpoint="/boot/efi"}'
+        values: '1x6'
+      - series: 'node_filesystem_size_bytes{job="las-hosts-linux",instance="db:9100",device="/dev/sdb",fstype="ext4",mountpoint="/db"}'
+        values: '0 0 0 0 100 100 100'
+      - series: 'node_filesystem_avail_bytes{job="las-hosts-linux",instance="db:9100",device="/dev/sdb",fstype="ext4",mountpoint="/db"}'
+        values: '0 0 0 0 20 20 20'
+      - series: 'up{job="las-hosts-windows",instance="win:9182"}'
+        values: '1x6'
+      - series: 'windows_logical_disk_free_bytes{job="las-hosts-windows",instance="win:9182",volume="C:"}'
+        values: '20x6'
+      - series: 'windows_logical_disk_size_bytes{job="las-hosts-windows",instance="win:9182",volume="D:"}'
+        values: '100x6'
+      - series: 'windows_logical_disk_size_bytes{job="las-hosts-windows",instance="win:9182",volume="C:"}'
+        values: '_ _ _ _ 100 100 100'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HostDiskMetricsMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: HostDiskMetricsMissing
+        exp_alerts:
+          - exp_labels: { job: las-hosts-linux, instance: 'db:9100', severity: critical }
+            exp_annotations: &host_disk_missing
+              summary: Host exporter has no usable disk capacity metrics
+              description: Check the filesystem or logical_disk collector and scrape filters. Free and positive size samples must identify the same included filesystem or volume.
+          - exp_labels: { job: las-hosts-windows, instance: 'win:9182', severity: critical }
+            exp_annotations: *host_disk_missing
+      - eval_time: 4m
+        alertname: HostDiskMetricsMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LinuxHostFilesystemStatFailed
+        exp_alerts:
+          - exp_labels:
+              job: las-hosts-linux
+              instance: app:9100
+              device: /dev/sdb
+              fstype: ext4
+              mountpoint: /srv/storage
+              severity: critical
+            exp_annotations:
+              summary: Linux exporter cannot read filesystem statistics
+              description: Check the indicated mount from the exporter host and verify the actual database and private storage mounts. Other healthy volumes do not cover this one.
+      - eval_time: 3m
+        alertname: LinuxHostFilesystemStatFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HostDiskSpaceLowCritical
+        exp_alerts: []
+
+  # A genuine reported zero is full, not missing. The threshold requires sustained pressure.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="las-hosts-windows",instance="win:9182"}'
+        values: '1x6'
+      - series: 'windows_logical_disk_free_bytes{job="las-hosts-windows",instance="win:9182",volume="C:"}'
+        values: '0 0 0 0 0 0 20'
+      - series: 'windows_logical_disk_size_bytes{job="las-hosts-windows",instance="win:9182",volume="C:"}'
+        values: '100x6'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HostDiskMetricsMissing
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: WindowsHostDiskSpaceLowCritical
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: WindowsHostDiskSpaceLowCritical
+        exp_alerts:
+          - exp_labels: { job: las-hosts-windows, instance: 'win:9182', volume: 'C:', severity: critical }
+            exp_annotations:
+              summary: Windows host volume free space below 8 percent
+              description: Volume free space is critically low and may interrupt database or storage writes.
+      - eval_time: 6m
+        alertname: WindowsHostDiskSpaceLowCritical
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="las-external-https",instance="https://sso.example/login"}'
+        values: '1x6'
+      - series: 'probe_success{job="las-external-https",instance="https://sso.example/login"}'
+        values: '1x6'
+      - series: 'probe_ssl_earliest_cert_expiry{job="las-external-https",instance="https://sso.example/login"}'
+        values: '2592000x6'
+      - series: 'up{job="las-external-https",instance="https://log.example/login"}'
+        values: '1 0 0 0 0 1 1'
+      - series: 'probe_success{job="las-external-https",instance="https://log.example/login"}'
+        values: '1 stale _ _ _ 1 0'
+      - series: 'probe_ssl_earliest_cert_expiry{job="las-external-https",instance="https://log.example/login"}'
+        values: '_ _ _ _ _ 2592000 stale'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LasExternalHttpsProbeMissing
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: LasExternalHttpsProbeMissing
+        exp_alerts:
+          - exp_labels: { job: las-external-https, instance: 'https://log.example/login', severity: critical }
+            exp_annotations:
+              summary: External HTTPS probe samples are missing
+              description: Check the off-host Blackbox Exporter and Prometheus scrape configuration.
+      - eval_time: 5m
+        alertname: LasExternalHttpsProbeMissing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="las-external-https",instance="https://log.example/login"}'
+        values: '1 1 1 0 1 1'
+      - series: 'probe_ssl_earliest_cert_expiry{job="las-external-https",instance="https://log.example/login"}'
+        values: '_ _ _ _ 2592000 2592000'
+      - series: 'probe_success{job="las-external-https",instance="https://sso.example/login"}'
+        values: '1x5'
+      - series: 'probe_ssl_earliest_cert_expiry{job="las-external-https",instance="https://sso.example/login"}'
+        values: '2592000x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LasTlsCertMetricMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LasTlsCertMetricMissing
+        exp_alerts:
+          - exp_labels: { job: las-external-https, instance: 'https://log.example/login', severity: critical }
+            exp_annotations:
+              summary: Successful HTTPS probe has no TLS expiry metric
+              description: Check the HTTPS target, Blackbox module and scrape filters. A working probe alone does not verify certificate monitoring.
+      - eval_time: 3m
+        alertname: LasTlsCertMetricMissing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LasTlsCertMetricMissing
+        exp_alerts: []

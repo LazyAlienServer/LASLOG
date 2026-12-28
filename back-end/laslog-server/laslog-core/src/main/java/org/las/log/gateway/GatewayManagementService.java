@@ -7,15 +7,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.PlatformAuthority;
+import org.las.log.api.text.InputText;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.platform.entry.EntrySubjects;
+import org.las.log.server.ServerScopes;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,8 +48,9 @@ public final class GatewayManagementService {
 
     private static final UUID CREATE_RESOURCE = new UUID(0, 0);
     private final GatewayMapper mapper;
-    private final EntryMapper entry;
-    private final ServerMapper servers;
+    private final GameExecutionQuery executions;
+    private final EntrySubjects.Command entry;
+    private final ServerScopes servers;
     private final GatewayCredentials credentials;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
@@ -58,8 +61,9 @@ public final class GatewayManagementService {
 
     public GatewayManagementService(
             GatewayMapper mapper,
-            EntryMapper entry,
-            ServerMapper servers,
+            GameExecutionQuery executions,
+            EntrySubjects.Command entry,
+            ServerScopes servers,
             GatewayCredentials credentials,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
@@ -68,6 +72,7 @@ public final class GatewayManagementService {
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.entry = entry;
         this.servers = servers;
         this.credentials = credentials;
@@ -127,7 +132,7 @@ public final class GatewayManagementService {
                 null,
                 requestId,
                 () -> {
-                    String label = ServerText.text(name, 64, true, false),
+                    String label = InputText.text(name, 64, true, false),
                             why = reason(reason, confirmed);
                     List<UUID> ids =
                             scope != null && scope.isEmpty() ? List.of() : canonical(scope);
@@ -340,9 +345,7 @@ public final class GatewayManagementService {
 
     private GameExecutionStatus.Outcome<Issued> outcome(Issued result) {
         return new GameExecutionStatus.Outcome<>(
-                result,
-                GameExecutionStatus.from(
-                        mapper.gameExecutionCounts("GATEWAY", result.gatewayId(), null)));
+                result, GameExecutionStatus.from(executions.forGateway(result.gatewayId())));
     }
 
     public GameExecutionStatus executionStatus(EntryActor actor, UUID id) {
@@ -351,8 +354,7 @@ public final class GatewayManagementService {
                 false,
                 principal -> {
                     required(mapper.share(id));
-                    return GameExecutionStatus.from(
-                            mapper.gameExecutionCounts("GATEWAY", id, null));
+                    return GameExecutionStatus.from(executions.forGateway(id));
                 });
     }
 
@@ -488,7 +490,7 @@ public final class GatewayManagementService {
         UUID event = BusinessIds.at(time);
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 actor.issuer(),
                                 actor.subject(),
@@ -519,7 +521,7 @@ public final class GatewayManagementService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -575,7 +577,7 @@ public final class GatewayManagementService {
 
     private static String reason(String value, boolean confirmed) {
         if (!confirmed) invalid();
-        return ServerText.text(value, 512, true, false);
+        return InputText.text(value, 512, true, false);
     }
 
     private static void key(String key) {

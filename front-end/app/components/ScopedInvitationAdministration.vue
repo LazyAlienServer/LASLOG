@@ -8,6 +8,7 @@ import type { VisitorCapability } from '~/utils/visitor-assignments'
 const catalog = shallowRef<VisitorCapability[] | null>(null)
 const rows = ref([{ capability: '', scopeId: '', expiresAt: '' }])
 const maximum = ref(1)
+const target = ref('')
 const days = ref(7)
 const confirmed = ref(false)
 const busy = ref(false)
@@ -50,7 +51,7 @@ async function create() {
       expiresAt: g.expiresAt.trim() || null,
     }))
     requestKey ??= crypto.randomUUID()
-    const result = await issueScopedInvitation(maximum.value, days.value, grants, requestKey)
+    const result = await issueScopedInvitation(target.value ? 1 : maximum.value, days.value, grants, requestKey, target.value)
     if (live) issued.value = result
   } catch (failure) {
     if (!live) return
@@ -67,7 +68,7 @@ async function create() {
 }
 
 watch(
-  [rows, maximum, days],
+  [rows, maximum, days, target],
   () => {
     requestKey = null
     issued.value = null
@@ -122,8 +123,11 @@ onBeforeUnmount(() => {
         :disabled="busy || rows.length >= 10"
         @click="rows.push({ capability: '', scopeId: '', expiresAt: '' })"
       >添加授权快照行</button>
-      <label for="scoped-invite-capacity">访客链接最多兑换人数（1–1000）</label>
+      <GovernancePersonPicker label="指定接收人（可选）" :selected-id="target" :disabled="busy" @selected="target = $event.principalId" />
+      <button v-if="target" type="button" class="button secondary" :disabled="busy" @click="target = ''">清除指定接收人</button>
+      <label v-if="!target" for="scoped-invite-capacity">访客链接最多兑换人数（1–1000）</label>
       <input
+        v-if="!target"
         id="scoped-invite-capacity"
         v-model.number="maximum"
         type="number"
@@ -139,15 +143,7 @@ onBeforeUnmount(() => {
         <input v-model="confirmed" type="checkbox" :disabled="busy || !available" />确认保存上述不可变授权快照，并签发访客链接；不修改成员或角色。</label>
       <button class="button primary" :disabled="busy || !confirmed || !available">明确签发授权访客邀请</button>
     </form>
-    <div v-if="issued" class="entry-confirm">
-      <p>邀请引用：{{ issued.invitationId }} · 链接有效至 {{ issued.expiresAt }}</p>
-      <template v-if="issued.token">
-        <label for="scoped-issued-token">附带授权的首次交付凭据</label>
-        <textarea id="scoped-issued-token" :value="issued.token" readonly rows="3" />
-        <p>只首次显示，请经可信渠道交付，不保存在浏览器存储。</p>
-      </template>
-      <p v-else>已读取签发回执，重复响应不提供秘密。</p>
-    </div>
+    <InvitationIssuedResult v-if="issued" :issue="issued" @dismiss="issued = null; requestKey = null" />
     <p v-if="error" role="alert" class="caption">{{ error }}</p>
   </section>
 </template>

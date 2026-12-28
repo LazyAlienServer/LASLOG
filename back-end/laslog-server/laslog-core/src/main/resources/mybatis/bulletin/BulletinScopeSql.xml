@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.bulletin.BulletinScopeSql">
+    <!-- Predicates are the set counterpart of ProjectContentAccess, ServerAuthority and
+         VisitorAssignmentService. The owners supply their own lifecycle and admission policy. -->
+    <sql id="caller">
+        CROSS JOIN (SELECT CAST(#{caller.id} AS uuid) AS principal_id,
+                           CAST(#{caller.member} AS boolean) AS is_member,
+                           CAST(#{caller.administrator} AS boolean) AS is_admin) reader
+    </sql>
+    <sql id="parentJoins">
+        LEFT JOIN laslog.managed_servers parent_server ON parent_server.server_id=bulletin.server_id
+        LEFT JOIN laslog.projects parent_project ON parent_project.project_id=bulletin.project_id
+        CROSS JOIN LATERAL (
+            SELECT reader.is_member AND EXISTS(SELECT FROM laslog.project_owners o
+                    WHERE o.project_id=bulletin.project_id AND o.principal_id=reader.principal_id) AS owner,
+                   reader.is_member AND EXISTS(SELECT FROM laslog.project_memberships m
+                    WHERE m.project_id=bulletin.project_id AND m.principal_id=reader.principal_id
+                      AND m.ended_at IS NULL) AS participant,
+                   parent_project.suspension_imposed AND
+                       (parent_project.suspension_until IS NULL OR parent_project.suspension_until&gt;#{at}) AS suspended
+        ) relation
+    </sql>
+    <sql id="serverAvailable">
+        parent_server.state IN ('ACTIVE','ARCHIVED')
+        AND <include refid="org.las.log.server.CurrentServerSql.notSuppressedOrDeleting">
+            <property name="server" value="parent_server"/>
+            <property name="deletionStates" value="'EXECUTING','DELETED'"/>
+        </include>
+    </sql>
+    <sql id="projectAvailable">
+        parent_project.project_id IS NOT NULL AND NOT parent_project.deletion_executing
+    </sql>
+    <sql id="visitorJoin">
+        CROSS JOIN LATERAL (
+            SELECT CASE WHEN bulletin.project_id IS NULL THEN reader.is_member
+                        ELSE reader.is_member AND (reader.is_admin OR relation.owner OR relation.participant
+                                                  OR parent_project.visibility='MEMBER_VISIBLE') END AS base_read
+        ) baseline
+        CROSS JOIN LATERAL (
+            SELECT count(*)&gt;0 AS present,
+                   CASE WHEN NOT bool_or(g.expires_at IS NULL) THEN max(g.expires_at) END AS until
+            FROM laslog.visitor_access_assignments g
+            WHERE NOT baseline.base_read AND bulletin.visitor_admission
+              AND g.principal_id=reader.principal_id AND g.state='ACTIVE' AND g.created_at&lt;=#{at}
+              AND (g.expires_at IS NULL OR g.expires_at&gt;#{at})
+              AND ( (bulletin.project_id IS NOT NULL AND parent_project.visitor_admission AND NOT relation.suspended
+                        AND g.scope_type='PROJECT' AND g.scope_id=bulletin.project_id AND g.capability='project.content.read')
+                 OR (bulletin.project_id IS NULL AND
+                      ((g.scope_type='${grantScope}' AND g.scope_id=bulletin.${idColumn} AND g.capability='${grantCapability}')
+                       OR (g.scope_type='SERVER' AND g.scope_id=bulletin.server_id AND g.capability='server.content.read'))))
+        ) guest
+    </sql>
+    <sql id="canRead">
+        (baseline.base_read OR guest.present)
+        AND CASE bulletin.scope_kind
+            WHEN 'PLATFORM' THEN true
+            WHEN 'SERVER' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.serverAvailable"/>
+            WHEN 'PROJECT' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>
+                AND (NOT relation.suspended OR relation.owner OR (reader.is_member AND reader.is_admin))
+            ELSE false END
+    </sql>
+    <sql id="managerJoins">
+        LEFT JOIN LATERAL (
+            SELECT true AS present, a.expires_at AS until
+            FROM laslog.server_administrator_assignments a
+            WHERE reader.is_member AND NOT reader.is_admin AND a.server_id=bulletin.server_id
+              AND a.principal_id=reader.principal_id AND a.state='ACTIVE' AND a.created_at&lt;=#{at}
+              AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+        ) server_manager ON true
+        LEFT JOIN LATERAL (
+            SELECT true AS present, a.expires_at AS until
+            FROM laslog.project_administrator_assignments a
+            WHERE relation.participant AND NOT relation.owner
+              AND a.project_id=bulletin.project_id AND a.principal_id=reader.principal_id
+              AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+        ) project_manager ON true
+    </sql>
+    <sql id="canManage">
+        reader.is_member AND CASE bulletin.scope_kind
+            WHEN 'PLATFORM' THEN reader.is_admin
+            WHEN 'SERVER' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.serverAvailable"/>
+                AND (reader.is_admin OR server_manager.present)
+            WHEN 'PROJECT' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>
+                AND relation.participant AND (relation.owner OR coalesce(project_manager.present,false))
+                AND (NOT relation.suspended OR relation.owner OR reader.is_admin)
+            ELSE false END
+    </sql>
+    <sql id="filters">
+        <if test="query.scopeKind != null">AND bulletin.scope_kind=#{query.scopeKind}</if>
+        <if test="query.scopeId != null">AND coalesce(bulletin.server_id, bulletin.project_id)=#{query.scopeId}</if>
+    </sql>
+    <sql id="displayFilters">
+        <if test="query.q != null">AND strpos(lower(title), lower(#{query.q}))&gt;0</if>
+        <if test="query.state != null">AND state=#{query.state}</if>
+    </sql>
+    <sql id="order">
+        <choose>
+            <when test="query.sort == 'OLDEST'">updated_at ASC, id ASC</when>
+            <when test="query.sort == 'TITLE_ASC'">lower(title) ASC NULLS LAST, id ASC</when>
+            <when test="query.sort == 'TITLE_DESC'">lower(title) DESC NULLS LAST, id DESC</when>
+            <otherwise>updated_at DESC, id DESC</otherwise>
+        </choose>
+    </sql>
+    <sql id="lockPage">
+        WITH picked AS MATERIALIZED (
+            SELECT ${idColumn} AS id, server_id, project_id FROM laslog.${table}
+            WHERE ${idColumn} IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ), servers AS MATERIALIZED (
+            SELECT server_id FROM laslog.managed_servers
+            WHERE server_id IN (SELECT server_id FROM picked) ORDER BY server_id FOR SHARE
+        ), projects AS MATERIALIZED (
+            SELECT project_id FROM laslog.projects
+            WHERE (SELECT count(*) FROM servers)&gt;=0 AND project_id IN (SELECT project_id FROM picked)
+            ORDER BY project_id FOR SHARE
+        )
+        SELECT bulletin.${idColumn} FROM laslog.${table} bulletin JOIN picked ON picked.id=bulletin.${idColumn}
+        WHERE (SELECT count(*) FROM servers)&gt;=0 AND (SELECT count(*) FROM projects)&gt;=0
+        ORDER BY bulletin.${idColumn} FOR SHARE OF bulletin
+    </sql>
+</mapper>

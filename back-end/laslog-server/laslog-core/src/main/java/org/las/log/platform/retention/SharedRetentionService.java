@@ -1,7 +1,6 @@
 package org.las.log.platform.retention;
 
 import java.time.*;
-import org.las.log.api.*;
 import org.las.log.platform.retention.infrastructure.RetentionMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -11,6 +10,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * endpoint.
  */
 public final class SharedRetentionService {
+    private enum Lane {
+        SHARED,
+        SECURITY,
+        BUSINESS
+    }
+
+    private static final Lane[] RUNTIME_LANES = Lane.values();
+
     private final RetentionMapper mapper;
     private final Clock clock;
     private final TransactionTemplate tx;
@@ -27,71 +34,63 @@ public final class SharedRetentionService {
     public int runBatch(int limit) {
         outside();
         validate(limit);
-        int shared = shared(now(), limit);
-        return shared + security(now(), limit) + business(now(), limit);
+        int work = 0;
+        RuntimeException first = null;
+        for (var lane : RUNTIME_LANES) {
+            try {
+                work += runLane(lane, now(), limit);
+            } catch (RuntimeException failure) {
+                if (first == null) first = failure;
+                else if (first != failure) first.addSuppressed(failure);
+            }
+        }
+        if (first != null) throw first;
+        return work;
     }
 
     public void reconcileStartup() {
         outside();
         Instant cutoff = now();
         for (int pass = 0; pass < 1000; pass++)
-            if (shared(cutoff, 100) + security(cutoff, 100) + business(cutoff, 100) == 0) return;
+            if (runLane(Lane.SHARED, cutoff, 100)
+                            + runLane(Lane.SECURITY, cutoff, 100)
+                            + runLane(Lane.BUSINESS, cutoff, 100)
+                    == 0) return;
         throw new IllegalStateException("Shared retention startup budget exceeded");
     }
 
-    private int shared(Instant cutoff, int limit) {
+    private int runLane(Lane lane, Instant cutoff, int limit) {
         try {
             return tx.execute(
                     status -> {
-                        var result = mapper.shared(cutoff, limit);
-                        if (result == null || now().isBefore(cutoff)) throw unavailable();
-                        require(
-                                mapper.progress(
-                                        "SHARED", cutoff, result.deleted(), result.anchored()));
-                        return result.work();
-                    });
-        } catch (RuntimeException failure) {
-            failed("SHARED");
-            throw failure;
-        }
-    }
-
-    private int security(Instant cutoff, int limit) {
-        try {
-            return tx.execute(
-                    status -> {
-                        var result = mapper.security(cutoff, limit);
-                        if (result == null || now().isBefore(cutoff)) throw unavailable();
-                        require(mapper.progress("SECURITY", cutoff, result.deleted(), 0));
-                        return result.deleted();
-                    });
-        } catch (RuntimeException failure) {
-            failed("SECURITY");
-            throw failure;
-        }
-    }
-
-    private int business(Instant cutoff, int limit) {
-        try {
-            return tx.execute(
-                    status -> {
-                        int count = mapper.business(cutoff, limit);
+                        int anchored = 0;
+                        int deleted =
+                                switch (lane) {
+                                    case SHARED -> {
+                                        var result = mapper.shared(cutoff, limit);
+                                        if (result == null) throw unavailable();
+                                        anchored = result.anchored();
+                                        yield result.deleted();
+                                    }
+                                    case SECURITY -> {
+                                        var result = mapper.security(cutoff, limit);
+                                        if (result == null) throw unavailable();
+                                        yield result.deleted();
+                                    }
+                                    case BUSINESS -> mapper.business(cutoff, limit);
+                                };
                         if (now().isBefore(cutoff)) throw unavailable();
-                        require(mapper.progress("BUSINESS", cutoff, count, 0));
-                        return count;
+                        require(mapper.progress(lane.name(), cutoff, deleted, anchored));
+                        return deleted + anchored;
                     });
         } catch (RuntimeException failure) {
-            failed("BUSINESS");
+            try {
+                tx.executeWithoutResult(status -> require(mapper.failed(lane.name(), now())));
+            } catch (RuntimeException recordingFailure) {
+                if (failure != recordingFailure) failure.addSuppressed(recordingFailure);
+            }
             throw failure;
         }
-    }
-
-    private void failed(String lane) {
-        tx.execute(
-                status -> {
-                    require(mapper.failed(lane, now()));
-                    return null;
-                });
     }
 
     private Instant now() {

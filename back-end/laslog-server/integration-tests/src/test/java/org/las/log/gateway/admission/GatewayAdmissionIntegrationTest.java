@@ -14,7 +14,9 @@ import org.las.log.api.*;
 import org.las.log.gateway.*;
 import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper;
 import org.las.log.gateway.infrastructure.GatewayMapper;
+import org.las.log.gateway.login.GatewayLoginCleanup;
 import org.las.log.gateway.login.GatewayLoginService;
+import org.las.log.gateway.login.GatewayNativeTermination;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -80,8 +82,11 @@ class GatewayAdmissionIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired GatewayAdmissionService service;
     @Autowired GatewayLoginService lifecycle;
+    @Autowired GatewayNativeTermination termination;
+    @Autowired GatewayLoginCleanup cleanup;
     @Autowired GatewayLoginMapper login;
     @Autowired MinecraftBindingMapper links;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired GatewayMapper gateways;
     @Autowired GatewayCredentials credentials;
     @Autowired GatewayServiceIdentity identities;
@@ -97,7 +102,7 @@ class GatewayAdmissionIntegrationTest {
     @Autowired org.las.log.gateway.GatewayEndpointService endpointService;
     @Autowired org.las.log.gateway.infrastructure.GatewayEndpointMapper endpointMapper;
     @Autowired org.las.log.platform.governance.infrastructure.GovernanceMapper governance;
-    @Autowired org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts;
+    @Autowired org.las.log.authorization.AuthorizationSubjects facts;
     @Autowired WhitelistApplicationMapper applications;
     @Autowired EntitlementGovernanceMapper endings;
     @LocalServerPort int port;
@@ -297,7 +302,7 @@ class GatewayAdmissionIntegrationTest {
                 .isEqualTo("ALLOW");
 
         clock.advance(Duration.ofMinutes(10));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(lifecycle.read(proof, pending, UUID.randomUUID()).state()).isEqualTo("ENDED");
         var retained = lifecycle.read(proof, confirmed, UUID.randomUUID());
         assertThat(retained.state()).isEqualTo("IDENTITY_CONFIRMED");
@@ -480,7 +485,7 @@ class GatewayAdmissionIntegrationTest {
         var request = request(1, target);
         post(connection, request);
         var row = login.connection(connection);
-        lifecycle.endNative(
+        termination.endNative(
                 proof,
                 row.handle(),
                 new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(
@@ -648,7 +653,7 @@ class GatewayAdmissionIntegrationTest {
         var request = request(1, target);
         post(connection, request);
         var row = login.connection(connection);
-        lifecycle.endNative(
+        termination.endNative(
                 proof,
                 row.handle(),
                 new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(
@@ -657,7 +662,7 @@ class GatewayAdmissionIntegrationTest {
                         () -> jdbc.sql("DELETE FROM laslog.gateway_admission_decisions").update())
                 .isInstanceOf(RuntimeException.class);
         clock.advance(Duration.ofDays(90));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(count("gateway_admission_decisions")).isZero();
         assertThat(count("gateway_admission_operation_keys")).isOne();
         assertThat(login.connection(connection)).isNull();
@@ -850,6 +855,35 @@ class GatewayAdmissionIntegrationTest {
     }
 
     @Test
+    void scopedEndTargetEvidenceRejectsAnOldExecutionFloorAndAnExpiredObservation()
+            throws Exception {
+        UUID connection = connection(true, "UUID_HINT");
+        UUID support = grant(target, null, "MEMBER");
+        var admission = post(connection, request(1, target));
+        assertThat(admission.statusCode()).as(admission.body()).isEqualTo(200);
+        var decision = data(admission);
+        assertThat(decision.get("decision").stringValue()).isEqualTo("ALLOW");
+
+        var targets = new org.las.log.gateway.login.ScopedEndTargets(login, clock);
+        var confirmed = targets.readConfirmed(connection);
+        long before = Long.parseLong(decision.get("executionVersion").stringValue());
+        assertThat(targets.currentForClaim(connection, confirmed.version(), before)).isTrue();
+
+        endSource(support);
+        var command = data(poll(0)).get("commands").get(0);
+        assertThat(command.get("connectionId").stringValue()).isEqualTo(connection.toString());
+        long after = Long.parseLong(command.get("executionVersion").stringValue());
+        assertThat(after).isGreaterThan(before);
+        assertThat(targets.readConfirmed(connection)).isEqualTo(confirmed);
+        assertThat(targets.currentForClaim(connection, confirmed.version(), before)).isFalse();
+        assertThat(targets.currentForClaim(connection, confirmed.version(), after)).isTrue();
+
+        Instant expiry = access.current(subject).validUntil();
+        clock.advance(Duration.between(clock.instant(), expiry));
+        assertThat(targets.currentForClaim(connection, confirmed.version(), after)).isFalse();
+    }
+
+    @Test
     void executionReductionAndCommandCommitTogetherWithNonrenewingReplayAndFreshVersion()
             throws Exception {
         UUID c = connection(true, "UUID_HINT"), source = grant(target, null, "MEMBER");
@@ -944,7 +978,7 @@ class GatewayAdmissionIntegrationTest {
         UUID c = connection(true, "UUID_HINT");
         grant(target, null, "MEMBER");
         post(c, request(1, target));
-        lifecycle.endConnection(
+        termination.endConnection(
                 proof,
                 c,
                 new org.las.log.gateway.login.LoginProtocol.EndRequest(
@@ -958,7 +992,7 @@ class GatewayAdmissionIntegrationTest {
         assertThat(ack(command, ackBody(command, "PHYSICAL_CLOSED", null, null, true)).statusCode())
                 .isEqualTo(409);
         var handle = login.connection(c).handle();
-        lifecycle.endNative(
+        termination.endNative(
                 proof,
                 handle,
                 new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(
@@ -1143,7 +1177,7 @@ class GatewayAdmissionIntegrationTest {
             Callable<Void> first =
                     () -> {
                         start.await();
-                        lifecycle.endConnection(
+                        termination.endConnection(
                                 proof,
                                 one,
                                 new org.las.log.gateway.login.LoginProtocol.EndRequest(
@@ -1155,7 +1189,7 @@ class GatewayAdmissionIntegrationTest {
             Callable<Void> second =
                     () -> {
                         start.await();
-                        lifecycle.endConnection(
+                        termination.endConnection(
                                 proof,
                                 two,
                                 new org.las.log.gateway.login.LoginProtocol.EndRequest(
@@ -1204,21 +1238,21 @@ class GatewayAdmissionIntegrationTest {
         post(c, request(1, target));
         endSource(source);
         var handle = login.connection(c).handle();
-        lifecycle.endNative(
+        termination.endNative(
                 proof,
                 handle,
                 new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(
                         UUID.randomUUID(), "NATIVE_CHANNEL_CLOSED", null, null, null, null));
         assertThat(execution.status("ENTITLEMENT", source).state()).isEqualTo("APPLIED");
         clock.advance(Duration.ofDays(90));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(login.connection(c)).isNull();
         assertThat(count("gateway_native_observations")).isZero();
         assertThat(count("gateway_execution_commands")).isOne();
         assertThat(execution.status("ENTITLEMENT", source).state()).isEqualTo("APPLIED");
         var owner =
                 org.las.log.gateway.execution.GameExecutionStatus.from(
-                        gateways.gameExecutionCounts("PRINCIPAL", principal, null));
+                        executions.forPrincipal(principal));
         assertThat(owner.state()).isEqualTo("APPLIED");
         assertThat(owner.appliedCommands()).isEqualTo("1");
         assertThatThrownBy(
@@ -1270,7 +1304,7 @@ class GatewayAdmissionIntegrationTest {
         assertThat(command.get("connectionId").stringValue()).isEqualTo(c.toString());
         assertThat(command.get("targetServerId").stringValue()).isEqualTo(target.toString());
         assertThat(execution.status("ENTITLEMENT", last).state()).isEqualTo("ENFORCEMENT_PENDING");
-        assertThat(lifecycle.physicalClosure(proof, login.connection(c).handle()).state())
+        assertThat(termination.physicalClosure(proof, login.connection(c).handle()).state())
                 .isEqualTo("UNKNOWN");
         assertThat(expiry.expireBatch(1)).isZero();
     }
@@ -1332,6 +1366,21 @@ class GatewayAdmissionIntegrationTest {
     }
 
     @Test
+    void pendingExecutionStaysWithItsHolderAndTarget() throws Exception {
+        UUID connection = connection(true, "UUID_HINT");
+        UUID source = grant(target, null, "MEMBER");
+        post(connection, request(1, target));
+        endSource(source);
+
+        assertThat(executions.forPrincipalOnServer(principal, target).pending()).isOne();
+        assertThat(executions.forServer(target).pending()).isOne();
+        assertThat(executions.forPrincipalOnServer(principal, UUID.randomUUID()).pending())
+                .isZero();
+        assertThat(executions.forPrincipalOnServer(UUID.randomUUID(), target).pending()).isZero();
+        assertThat(executions.forBan(source).pending()).isZero();
+    }
+
+    @Test
     void executionUnknownHistoricalOwnerRefusesSubjectStatusInsteadOfReportingClean()
             throws Exception {
         UUID c = connection(true, "UUID_HINT"), source = grant(target, null, "MEMBER");
@@ -1341,7 +1390,7 @@ class GatewayAdmissionIntegrationTest {
         assertThatThrownBy(
                         () ->
                                 org.las.log.gateway.execution.GameExecutionStatus.from(
-                                        gateways.gameExecutionCounts("PRINCIPAL", principal, null)))
+                                        executions.forPrincipal(principal)))
                 .isInstanceOf(ApiException.class)
                 .satisfies(
                         failure ->
@@ -1349,12 +1398,12 @@ class GatewayAdmissionIntegrationTest {
                                         .isEqualTo(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE));
         assertThat(
                         org.las.log.gateway.execution.GameExecutionStatus.from(
-                                        gateways.gameExecutionCounts("GATEWAY", gateway, null))
+                                        executions.forGateway(gateway))
                                 .state())
                 .isEqualTo("ENFORCEMENT_PENDING");
         assertThat(
                         org.las.log.gateway.execution.GameExecutionStatus.forMutation(
-                                        gateways.gameExecutionCounts("PRINCIPAL", principal, null))
+                                        executions.forPrincipal(principal))
                                 .state())
                 .isEqualTo("ENFORCEMENT_PENDING");
     }
@@ -1364,7 +1413,7 @@ class GatewayAdmissionIntegrationTest {
             throws Exception {
         UUID c = connection(true, "UUID_HINT");
         var handle = login.connection(c).handle();
-        assertThat(lifecycle.physicalClosure(proof, handle).state()).isEqualTo("UNKNOWN");
+        assertThat(termination.physicalClosure(proof, handle).state()).isEqualTo("UNKNOWN");
         jdbc.sql(
                         "CREATE FUNCTION laslog.fixture_execution_future_utc() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.created_at=clock_timestamp()+interval '1 day';RETURN NEW;END $$")
                 .update();
@@ -1372,7 +1421,7 @@ class GatewayAdmissionIntegrationTest {
                         "CREATE TRIGGER fixture_execution_future_utc BEFORE INSERT ON laslog.gateway_execution_commands FOR EACH ROW EXECUTE FUNCTION laslog.fixture_execution_future_utc()")
                 .update();
         try {
-            lifecycle.endConnection(
+            termination.endConnection(
                     proof,
                     c,
                     new org.las.log.gateway.login.LoginProtocol.EndRequest(
@@ -1383,15 +1432,15 @@ class GatewayAdmissionIntegrationTest {
                     .update();
             jdbc.sql("DROP FUNCTION laslog.fixture_execution_future_utc()").update();
         }
-        assertThat(lifecycle.physicalClosure(proof, handle).state()).isEqualTo("UNKNOWN");
+        assertThat(termination.physicalClosure(proof, handle).state()).isEqualTo("UNKNOWN");
         assertThat(data(poll(0)).get("commands").size()).isOne();
         clock.advance(Duration.ofMillis(-1));
-        lifecycle.endNative(
+        termination.endNative(
                 proof,
                 handle,
                 new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(
                         UUID.randomUUID(), "NATIVE_CHANNEL_CLOSED", null, null, null, null));
-        var closure = lifecycle.physicalClosure(proof, handle);
+        var closure = termination.physicalClosure(proof, handle);
         assertThat(closure.state()).isEqualTo("PHYSICAL_CLOSED");
         assertThat(closure.acceptedAt()).isEqualTo(clock.instant());
         assertThat(
@@ -1403,9 +1452,9 @@ class GatewayAdmissionIntegrationTest {
                 .isTrue();
         assertThat(data(poll(0)).get("commands").size()).isZero();
         clock.advance(Duration.ofDays(91));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(login.connection(c)).isNull();
-        assertThat(lifecycle.physicalClosure(proof, handle).state()).isEqualTo("PHYSICAL_CLOSED");
+        assertThat(termination.physicalClosure(proof, handle).state()).isEqualTo("PHYSICAL_CLOSED");
         UUID second = UUID.randomUUID();
         var key = credentials.issue(second);
         gateways.insert(
@@ -1420,7 +1469,10 @@ class GatewayAdmissionIntegrationTest {
                         clock.instant(),
                         clock.instant(),
                         null));
-        assertThat(lifecycle.physicalClosure(identities.authenticate(key.token()), handle).state())
+        assertThat(
+                        termination
+                                .physicalClosure(identities.authenticate(key.token()), handle)
+                                .state())
                 .isEqualTo("UNKNOWN");
     }
 
@@ -1616,8 +1668,6 @@ class GatewayAdmissionIntegrationTest {
                             profiles,
                             policy,
                             restartedTime,
-                            entry,
-                            transactions,
                             links,
                             restartedProofs);
             next.accountAccess(access);

@@ -11,8 +11,10 @@ import {
 } from '~/utils/visitor-assignments'
 import type { VisitorAssignment, VisitorCapability, VisitorTarget } from '~/utils/visitor-assignments'
 import type { ExecutionReference } from '~/utils/game-execution'
+import type { AdminAssignment } from '~/utils/admin-history'
 
-const props = defineProps<{ administrator: boolean }>()
+const props = defineProps<{ administrator: boolean; historySelection?: AdminAssignment | null }>()
+const emit = defineEmits<{ changed: [] }>()
 const own = shallowRef<VisitorAssignment[] | null>(null)
 const catalog = shallowRef<VisitorCapability[] | null>(null)
 const target = shallowRef<VisitorTarget | null>(null)
@@ -32,6 +34,15 @@ const session = useSession()
 let live = true
 const available = computed(() => catalog.value?.find(c => c.key === capability.value)?.ownerAvailable === true)
 const selected = computed(() => target.value?.assignments.find(row => row.id === assignmentId.value))
+const impact = useOperationImpact(() => {
+  const row = selected.value
+  if (!props.administrator || mode.value !== 'REVOKE' || !target.value || targetId.value.trim() !== target.value.principalId
+    || row?.state !== 'ACTIVE' || !row.ownerAvailable) return null
+  return {
+    action: 'VISITOR_REVOKE', scopeId: row.scopeId, targetId: row.id,
+    versions: [target.value.revision, row.revision], intent: reason.value,
+  }
+}, () => { confirmed.value = false })
 
 async function run(work: () => Promise<void>) {
   if (busy.value) return
@@ -80,14 +91,16 @@ async function inspect() {
 }
 
 async function submit() {
-  if (!confirmed.value || !target.value || !props.administrator || !reason.value.trim()) return
+  if (busy.value || !confirmed.value || !target.value || !props.administrator || !reason.value.trim()) return
   if (
     mode.value === 'CREATE'
       ? !available.value || !scopeId.value.trim()
       : !selected.value || !selected.value.ownerAvailable || selected.value.state !== 'ACTIVE'
   )
     return
+  if (mode.value === 'REVOKE' && (!await impact.verify() || !confirmed.value)) return
   const checked = target.value
+  if (!checked) return
   await run(async () => {
     if (mode.value === 'CREATE')
       await createVisitorAssignment(
@@ -109,8 +122,18 @@ async function submit() {
     own.value = null
     reason.value = ''
     message.value = '访客授权变更已提交。请重新检查记录；资源访问仍需当前所属资源检查。'
+    emit('changed')
   })
 }
+
+watch(() => props.historySelection, (row) => {
+  if (!row || !props.administrator) return
+  target.value = null
+  confirmed.value = false
+  targetId.value = row.principalId
+  assignmentId.value = row.assignmentId
+  mode.value = 'REVOKE'
+}, { immediate: true })
 
 watch(targetId, () => {
   target.value = null
@@ -165,12 +188,13 @@ onBeforeUnmount(() => {
     </ul>
     <template v-if="administrator">
       <form class="entry-form" @submit.prevent="inspect">
+        <GovernancePersonPicker label="选择访客授权对象" :selected-id="targetId" :disabled="busy" @selected="targetId = $event.principalId" />
         <label for="visitor-target">访客授权目标的 LAS LOG 主体引用</label>
         <input id="visitor-target" v-model="targetId" autocomplete="off" :disabled="busy" />
         <button class="button secondary" :disabled="busy || !targetId.trim()">检查访客授权目标</button>
       </form>
       <div v-if="target && catalog" class="entry-confirm">
-        <p>已验证目标：{{ target.issuer }} · {{ target.subject }} · 平台版本 {{ target.revision }}</p>
+        <p>已验证目标：{{ target.principalId }} · 平台版本 {{ target.revision }}</p>
         <p v-if="catalog.every(c => !c.ownerAvailable)">当前资源领域尚未接入，不能对任意 UUID 建立授权。可检查记录与能力目录。</p>
         <details>
           <summary>固定访客能力目录与领域状态</summary>
@@ -221,11 +245,20 @@ onBeforeUnmount(() => {
         <p>每条授权独立。结束最后一份服务器资格支持会结束依赖权益，后来新建授权不会恢复旧权益。</p>
         <label for="visitor-reason">访客授权原因</label>
         <textarea id="visitor-reason" v-model="reason" maxlength="512" rows="3" :disabled="busy" />
+        <OperationImpact
+          v-if="selected?.state === 'ACTIVE' && selected.ownerAvailable && mode === 'REVOKE'"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || !reason.trim()"
+          @inspect="impact.inspect"
+        />
         <label class="checkbox-label">
-          <input v-model="confirmed" type="checkbox" :disabled="busy" />确认对上述主体、资源与动作提交独立访客授权变更。</label>
+          <input v-model="confirmed" type="checkbox" :disabled="busy || (mode === 'REVOKE' && (!impact.ready.value || impact.pending.value))" />确认对上述主体、资源与动作提交独立访客授权变更。</label>
         <button
           class="button primary"
-          :disabled="busy || !confirmed || !reason.trim() || (mode === 'CREATE' ? !available || !scopeId.trim() : !selected || selected.state !== 'ACTIVE' || !selected.ownerAvailable)"
+          :disabled="busy || !confirmed || !reason.trim() || impact.pending.value || (mode === 'CREATE' ? !available || !scopeId.trim() : !selected || selected.state !== 'ACTIVE' || !selected.ownerAvailable)"
           @click="submit"
         >明确提交访客授权</button>
       </div>

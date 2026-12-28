@@ -15,7 +15,10 @@ import org.las.log.gateway.login.GatewayLoginService;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper.Connection;
 import org.las.log.identity.access.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
+import org.las.log.server.ServerRestrictions;
+import org.las.log.server.ServerScopes;
+import org.las.log.server.WhitelistSupport;
 import org.las.log.server.infrastructure.*;
 
 /**
@@ -58,10 +61,10 @@ public final class GatewayAdmissionService {
     private final GatewayLoginService lifecycle;
     private final MinecraftBindingService binding;
     private final MinecraftBindingMapper links;
-    private final EntryMapper entry;
-    private final ServerMapper servers;
-    private final WhitelistSupportMapper support;
-    private final BanMapper bans;
+    private final EntrySubjects entry;
+    private final ServerScopes servers;
+    private final WhitelistSupport support;
+    private final ServerRestrictions bans;
     private final SsoAccessObservationService access;
     private final GatewayAdmissionProperties policy;
     private final org.las.log.gateway.execution.infrastructure.GatewayExecutionMapper execution;
@@ -75,10 +78,10 @@ public final class GatewayAdmissionService {
             GatewayLoginService lifecycle,
             MinecraftBindingService binding,
             MinecraftBindingMapper links,
-            EntryMapper entry,
-            ServerMapper servers,
-            WhitelistSupportMapper support,
-            BanMapper bans,
+            EntrySubjects entry,
+            ServerScopes servers,
+            WhitelistSupport support,
+            ServerRestrictions bans,
             SsoAccessObservationService access,
             GatewayAdmissionProperties policy,
             org.las.log.gateway.execution.infrastructure.GatewayExecutionMapper execution,
@@ -122,7 +125,7 @@ public final class GatewayAdmissionService {
             var principal =
                     confirmed == null || confirmed.principal() == null
                             ? null
-                            : links.principal(confirmed.principal());
+                            : links.accountSubject(confirmed.principal());
             if (principal == null) unavailable();
             observation = access.current(principal.subject());
             if (!observation.issuer().equals(principal.issuer())) unavailable();
@@ -159,7 +162,7 @@ public final class GatewayAdmissionService {
             throw new ApiException(ApiErrorCode.INVALID_REQUEST);
         if (!gateways.scopes(proof.gatewayId()).contains(request.targetServerId()))
             throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-        var server = servers.share(request.targetServerId());
+        var server = servers.shareScope(request.targetServerId());
         if (!login.lockKey("gateway-admission:" + proof.gatewayId() + ":" + request.transferId()))
             unavailable();
         Connection connection = binding.connection(id, proof.gatewayId());
@@ -245,7 +248,7 @@ public final class GatewayAdmissionService {
                 authority(
                         proof,
                         current,
-                        servers.share(request.targetServerId()),
+                        servers.shareScope(request.targetServerId()),
                         request.targetServerId(),
                         observation);
         if (endpoint != null && !endpoint.equals(endpoints.get(proof.gatewayId(), endpoint.name())))
@@ -261,7 +264,7 @@ public final class GatewayAdmissionService {
     private Authority authority(
             GatewayServiceIdentity.Proof proof,
             Connection connection,
-            ServerMapper.Row server,
+            ServerScopes.Scope server,
             UUID target,
             SsoAccessObservation observation) {
         Instant time = now();
@@ -302,7 +305,7 @@ public final class GatewayAdmissionService {
             if (time.isBefore(server.createdAt())) unavailable();
             facts.add(server.id() + ":" + server.revision());
         }
-        var ban = bans.storedActive(owner.principal(), target);
+        var ban = bans.storedBan(owner.principal(), target);
         if (ban != null) {
             if (time.isBefore(ban.createdAt())) unavailable();
             facts.add(ban.banId() + ":" + ban.revision() + ":" + ban.expiresAt());

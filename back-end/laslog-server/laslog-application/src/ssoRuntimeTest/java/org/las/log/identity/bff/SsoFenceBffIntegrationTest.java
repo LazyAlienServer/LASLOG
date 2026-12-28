@@ -426,9 +426,15 @@ class SsoFenceBffIntegrationTest {
 
     private org.springframework.test.web.servlet.MvcResult callback(Pending pending)
             throws Exception {
+        String requestedSessionId = pending.session.getId();
         return mvc.perform(
                         get("/login/oauth2/code/las-sso")
                                 .session(pending.session)
+                                .with(
+                                        request -> {
+                                            request.setRequestedSessionId(requestedSessionId);
+                                            return request;
+                                        })
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andReturn();

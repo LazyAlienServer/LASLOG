@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-本指南对应 LASLOG `0.1.0-rc.4` 候选版。已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。自己建站请看 [RC4 发行与安装说明](../releases/0.1.0-rc.4.md)；使用旧版请从[版本索引](../README.md)找对应的随包手册。
+已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。搭建最新已发布版本请看 [0.1.0-rc.4 同版手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md)。[0.2.0-rc.1](../releases/0.2.0-rc.1.md) 尚未发布；[工作台与社区内容](community-workspace.md)描述的是当前候选功能，不代表已有站点已配置。
 
 ## 成员、访客和玩家
 
@@ -15,9 +15,7 @@
 
 ## 项目与协作
 
-网页上可以[创建或管理项目](collaboration/manage-projects.md)。[协作功能一览](collaboration/use-collaboration.md)区分网页功能和仅提供 API 的操作。
-
-通过 API 使用：[作品和私有附件](collaboration/publish-works.md) · [公告](collaboration/publish-announcements.md) · [投票](collaboration/run-polls.md)。
+从[协作功能一览](collaboration/use-collaboration.md)进入[项目](collaboration/manage-projects.md)、[作品和私有附件](collaboration/publish-works.md)、[公告](collaboration/publish-announcements.md)或[投票](collaboration/run-polls.md)。各流程按当前资源权限开放，指南也列出对应 API。
 
 ## 管理员
 
@@ -26,9 +24,10 @@
 
 ## 部署与值班
 
-- **当前候选的新装或升级：**[运行手册](operations/runbook.md) · [首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复) · [配置参数、默认值与样例](operations/configuration.md) · [独立会话、撤销同步和 RC1 配置迁移](operations/independent-browser-sessions.md)
+- **0.2.0-rc.1 候选：**[建站与升级](../releases/0.2.0-rc.1.md) · [运行手册](operations/runbook.md) · [首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复) · [配置参考](operations/configuration.md) · [独立会话与撤销同步](operations/independent-browser-sessions.md)
 - **日常维护：**[监控和告警](operations/monitoring.md) · [删除台账、备份与恢复](operations/recovery.md) · [启动故障排查](operations/runbook.md#排查就绪状态和时钟故障)
+- **社区迁移只读预检（仅限隔离副本）：**[项目治理](operations/project-governance-impact.md) · [作品署名](operations/work-credit-impact.md)
 
 ## 开发与接入
 
-[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [当前候选与配对版本](../releases/0.1.0-rc.4.md)
+[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [版本索引](../README.md)

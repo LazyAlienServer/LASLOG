@@ -5,18 +5,18 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.authorization.PeopleAdmission;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
 import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.BrowserGate;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.retention.BusinessTextProjection;
 
 /**
@@ -32,14 +32,14 @@ final class WhitelistAccess {
 
     record Context(EntryActor actor, Facts caller) {}
 
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final BrowserGate entry;
+    private final AuthorizationSubjects facts;
     private final BusinessTextProjection text;
     private final BrowserLoginAuthority login;
 
     WhitelistAccess(
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            BrowserGate entry,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             String issuer,

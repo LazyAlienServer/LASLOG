@@ -1,4 +1,5 @@
 import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.DigestInputStream
@@ -15,7 +16,7 @@ plugins {
 val catalog = libs
 allprojects {
     group = "org.las.log"
-    version = "0.1.0-rc.4"
+    version = "0.2.0-rc.1"
     if (this != rootProject && name != "integration-tests") apply(plugin = "java")
     else apply(plugin = "java-base")
     if (this != rootProject) apply(plugin = "io.spring.dependency-management")
@@ -175,6 +176,130 @@ tasks.register("verifyApplicationDistribution") {
 // Keep :test --tests and the original XML location. The root owns no source files.
 fun testLayer(module: String, suite: String): SourceSet =
     evaluationDependsOn(module).extensions.getByType<SourceSetContainer>().getByName(suite)
+// jdeps follows compiled signatures and call sites, including fully qualified and nested mapper types.
+val domainClasses = files(
+    testLayer(":laslog-core", "main").output.classesDirs,
+    testLayer(":laslog-application", "main").output.classesDirs,
+    testLayer(":laslog-application", "adapters").output.classesDirs,
+    testLayer(":laslog-application", "browser").output.classesDirs,
+    testLayer(":laslog-host-tool", "main").output.classesDirs
+)
+val domainJdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+data class DomainBoundaryReport(val directions: Set<String>, val violations: Set<String>)
+
+fun inspectDomainBoundaries(jdeps: String): DomainBoundaryReport {
+    // Retired implementation directions stay forbidden even if the manifest is edited.
+    val retiredDirections = setOf(
+        "api -> storage", "api -> work", "identity -> authorization", "poll -> announcement",
+        "platform -> poll", "work -> announcement", "work -> poll",
+        "announcement -> work", "platform -> work", "poll -> work", "work -> bulletin",
+        "platform -> server", "project -> server", "work -> server"
+    )
+    val prefix = "org.las.log."
+    val line = Regex("""^\s*org\.las\.log\.(\S+)\s+->\s+(\S+)""")
+    val dependencies = jdeps.lineSequence().mapNotNull { row ->
+        val (source, target) = line.find(row)?.destructured ?: return@mapNotNull null
+        source.substringBefore('$') to target.substringBefore('$')
+    }.toSet()
+    val wiring = dependencies.filter { it.second == "org.springframework.context.annotation.Configuration" }
+        .map { it.first }.toSet()
+    val controllerTypes = dependencies.filter { it.second == "org.springframework.web.bind.annotation.RestController" ||
+        it.second == "org.springframework.stereotype.Controller" }.map { it.first }.toSet()
+    fun controllerType(name: String) = name.endsWith("Controller") || name in controllerTypes
+    fun scopedEndOwner(name: String) = name.startsWith("gateway.human.scoped.")
+    val actual = sortedSetOf<String>()
+    val violations = sortedSetOf<String>()
+    val forbidden = listOf("org.springframework.transaction.", "java.sql.", "javax.sql.",
+        "org.apache.ibatis.", "org.mybatis.", "org.springframework.jdbc.")
+    for ((source, qualified) in dependencies) {
+        val controller = controllerType(source)
+        if (controller && forbidden.any { qualified.startsWith(it) })
+            violations += "Controller must use an application operation: $source -> $qualified"
+        if (!qualified.startsWith(prefix) || (!controller && source in wiring)) continue
+        val target = qualified.removePrefix(prefix)
+        val from = source.substringBefore('.')
+        val to = target.substringBefore('.')
+        if (source != target && controllerType(target))
+            violations += "Application code must not depend on a controller: $source -> $target"
+        if (target.endsWith("Mapper") || ".infrastructure." in target) {
+            if (controller)
+                violations += "Use a query or command, not a persistence type: $source -> $target"
+            if (from != to)
+                violations += "Cross-domain persistence access: $source -> $target. Use the owner's contract."
+            if (scopedEndOwner(source) != scopedEndOwner(target))
+                violations += "Scoped END persistence crosses its owning package: $source -> $target. Use the owner's contract."
+        } else if (from != to && to != "api" && to != "time") {
+            val direction = "$from -> $to"
+            if (from == "bulletin" || from == "storage" || direction in retiredDirections)
+                violations += "Forbidden owner dependency: $source -> $target ($direction)"
+            actual += direction
+        }
+    }
+    return DomainBoundaryReport(actual, violations)
+}
+
+fun Exec.useDomainJdeps(classes: FileCollection, output: ByteArrayOutputStream) {
+    inputs.files(classes).withPathSensitivity(PathSensitivity.RELATIVE)
+    standardOutput = output
+    doFirst {
+        val executable = if (File.separatorChar == '\\') "jdeps.exe" else "jdeps"
+        commandLine(domainJdk.get().metadata.installationPath.file("bin/$executable").asFile,
+            "-verbose:class", "-filter:none", *classes.files.toTypedArray())
+    }
+}
+
+val compileDomainBoundaryNegatives = tasks.register<JavaCompile>("compileDomainBoundaryNegatives") {
+    javaCompiler.set(javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) })
+    source(fileTree("gradle/domain-boundary-negatives") { include("**/*.java") })
+    classpath = domainClasses + project(":laslog-core").configurations.getByName("compileClasspath")
+    destinationDirectory.set(layout.buildDirectory.dir("classes/domainBoundaryNegatives"))
+}
+val verifyDomainBoundaryNegatives = tasks.register<Exec>("verifyDomainBoundaryNegatives") {
+    group = "verification"
+    description = "Prove forbidden owner and persistence dependencies are rejected in compiled fixtures"
+    val output = ByteArrayOutputStream()
+    useDomainJdeps(files(compileDomainBoundaryNegatives.flatMap { it.destinationDirectory }), output)
+    doLast {
+        val report = inspectDomainBoundaries(output.toString(Charsets.UTF_8))
+        check(report.violations == setOf(
+            "Forbidden owner dependency: api.StorageImplementationLeak -> storage.ContentFileStore (api -> storage)",
+            "Forbidden owner dependency: work.AnnouncementImplementationLeak -> announcement.AnnouncementService (work -> announcement)",
+            "Forbidden owner dependency: work.AnnouncementImplementationLeak -> bulletin.BulletinQuery (work -> bulletin)",
+            "Forbidden owner dependency: bulletin.BulletinOwnerLeak -> work.WorkService (bulletin -> work)",
+            "Forbidden owner dependency: identity.IdentityAuthorizationLeak -> authorization.AuthorizationSubjects (identity -> authorization)",
+            "Forbidden owner dependency: platform.ServerOwnerLeak -> server.ServerManagementService (platform -> server)",
+            "Forbidden owner dependency: poll.AnnouncementImplementationLeak -> announcement.AnnouncementService (poll -> announcement)",
+            "Forbidden owner dependency: poll.AnnouncementImplementationLeak -> work.WorkService (poll -> work)",
+            "Forbidden owner dependency: project.ServerOwnerLeak -> server.ServerManagementService (project -> server)",
+            "Forbidden owner dependency: storage.WorkOwnerLeak -> work.WorkService (storage -> work)",
+            "Forbidden owner dependency: work.ServerOwnerLeak -> server.ServerManagementService (work -> server)",
+            "Cross-domain persistence access: work.PollStorageLeak -> poll.PollMapper. Use the owner's contract."
+        )) { "Unexpected domain fixture diagnostics: \n${report.violations.joinToString("\n")}" }
+    }
+}
+
+val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
+    group = "verification"
+    description = "Reject unreviewed domain edges, cross-owner persistence and controller transactions"
+    dependsOn(verifyDomainBoundaryNegatives)
+    val baseline = layout.projectDirectory.file("gradle/domain-boundaries.txt").asFile
+    inputs.file(baseline)
+    val output = ByteArrayOutputStream()
+    useDomainJdeps(domainClasses, output)
+    doLast {
+        val report = inspectDomainBoundaries(output.toString(Charsets.UTF_8))
+        check(report.violations.isEmpty()) { report.violations.joinToString("\n") }
+        val actual = report.directions
+        val expected = baseline.readLines().filterNot { it.isBlank() || it.startsWith("#") }.toSet()
+        check(actual.isNotEmpty() && actual == expected) {
+            "Domain boundaries changed. Review the owner contract and update only the changed directions.\n" +
+                "Added: \n" + (actual - expected).joinToString("\n") +
+                "\nObsolete: \n" + (expected - actual).sorted().joinToString("\n")
+        }
+        logger.lifecycle("Verified ${actual.size} domain directions; cross-domain persistence is forbidden")
+    }
+}
+
 val coreUnit = testLayer(":laslog-core", "unitTest")
 val integration = testLayer(":integration-tests", "test")
 tasks.register<Test>("test") {
@@ -186,7 +311,7 @@ tasks.register<Test>("test") {
 
 tasks.named("assemble") { dependsOn(":laslog-application:bootJar", ":laslog-host-tool:hostToolJar") }
 tasks.named("check") {
-    dependsOn(verifyModuleBoundaries, ":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
+    dependsOn(verifyModuleBoundaries, verifyDomainBoundaries, ":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
         ":laslog-host-tool:verifyHostTool", "verifyApplicationDistribution", ":integration-tests:verifyApplicationStartup")
 }
 

@@ -66,6 +66,14 @@ public final class GatewayManagementController {
                         RequestIdFilter.requestId(request)));
     }
 
+    @GetMapping("/api/v1/admin/servers/{id}/gateway-bindings")
+    public ResponseEntity<?> serverBindings(
+            @PathVariable String id, HttpServletRequest request, Authentication auth) {
+        if (!request.getParameterMap().isEmpty()) invalid();
+        return response(
+                request, endpoints.serverBindings(browserSession.actor(request, auth), uuid(id)));
+    }
+
     @GetMapping("/api/v1/admin/gateways/{id}/endpoints")
     public ResponseEntity<?> endpoints(
             @PathVariable String id, HttpServletRequest request, Authentication auth) {

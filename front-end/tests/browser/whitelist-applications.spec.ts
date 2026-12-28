@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { applicationFixture, applicationId, applicationsFixture, checkedApplicationRules } from '../fixtures/whitelist-applications'
 import { availableFixture, rulesId } from '../fixtures/server-rules'
-import { managedFixture, principalId, serverId } from '../fixtures/servers'
+import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
 async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
@@ -60,13 +60,36 @@ test('statement codepoint bound and explicit confirmation remain usable on mobil
   await page.getByLabel('申请说明（必填，最多2000字符）').fill('reason'); await page.getByRole('checkbox', { name: /确认以本人账号/ }).focus(); await page.keyboard.press('Space'); await expect(page.getByRole('checkbox', { name: /确认以本人账号/ })).toBeChecked(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 test('scoped intake management requires inspected rules, reason, confirmation and exact version', async ({ page }) => {
-  await identity(page); let commands = 0
+  await identity(page)
+  let commands = 0
+  const managed = { ...serverFixture('3'), ...checkedApplicationRules().preview, intake: 'PAUSED' }
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/v1/servers', route => route.fulfill({ json: { data: managedFixture(false) } }))
-  await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: { ...checkedApplicationRules().preview, intake: 'PAUSED' } }))
+  await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: managed }))
   await page.route(`**/api/v1/servers/${serverId}/administrators`, route => route.fulfill({ json: { data: [] } }))
-  await page.route(`**/api/v1/servers/${serverId}/intake`, route => { commands++; expect(route.request().headers()['if-match']).toBe('"v3"'); expect(route.request().postDataJSON()).toEqual({ intake: 'OPEN', reason: 'ready', confirmed: true }); return route.fulfill({ headers: { ETag: '"v4"' }, json: { ...checkedApplicationRules().preview, revision: '4' } }) })
-  await page.goto('/manage/servers'); await page.getByRole('button', { name: '读取服务器管理列表' }).click(); await page.getByLabel('选择受管服务器').selectOption(serverId); await page.getByRole('button', { name: '明确读取服务器详情' }).click(); await page.getByLabel('服务器配置操作').selectOption('INTAKE'); await page.getByLabel('新的申请入口').selectOption('OPEN'); await page.getByLabel('申请入口切换原因').fill('ready'); await page.getByRole('checkbox', { name: /确认将所选操作/ }).check(); await page.getByRole('button', { name: '明确保存服务器配置' }).click(); await expect(page.getByText('申请入口已确认', { exact: false })).toBeVisible(); expect(commands).toBe(1)
+  await page.route(`**/api/v1/servers/${serverId}/intake`, route => {
+    commands++
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().headers()['if-match']).toBe('"v3"')
+    expect(route.request().postDataJSON()).toEqual({ intake: 'OPEN', reason: 'ready', confirmed: true })
+    return route.fulfill({ headers: { ETag: '"v4"' }, json: { ...managed, intake: 'OPEN', revision: '4' } })
+  })
+  await page.goto('/manage/servers')
+  await page.getByRole('button', { name: '读取服务器管理列表' }).click()
+  await page.getByLabel('选择受管服务器').selectOption(serverId)
+  await page.getByRole('button', { name: '明确读取服务器详情' }).click()
+  await page.getByLabel('服务器配置操作').selectOption('INTAKE')
+  await page.getByLabel('新的申请入口').selectOption('OPEN')
+  const confirm = page.getByRole('checkbox', { name: /确认将所选操作/ })
+  const save = page.getByRole('button', { name: '明确保存服务器配置' })
+  await expect(confirm).toBeDisabled()
+  await page.getByLabel('申请入口切换原因').fill('ready')
+  await expect(save).toBeDisabled()
+  await confirm.check()
+  expect(commands).toBe(0)
+  await save.click()
+  await expect(page.getByText('申请入口已确认', { exact: false })).toBeVisible()
+  expect(commands).toBe(1)
 })
 test('last visitor support closure is readable history with no withdrawal or invented cooldown', async ({ page }) => {
   await identity(page); const row = { ...applicationFixture('CLOSED'), source: 'VISITOR_SELF', endReason: 'VISITOR_ACCESS_ENDED' }

@@ -13,8 +13,8 @@ const api = new URL('../../specs/api/', import.meta.url);
 const methods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
 const placeholders = /\{([^{}]+)\}/g;
 const normalize = path => path.replaceAll(placeholders, '{}');
-// No other non-JSON transports are included in this typed contract.
-const avatarTransfers = new Map([
+// Only explicitly reviewed private binary operations are included in this typed contract.
+const binaryTransfers = new Map([
   ['GET /api/v1/me/profile/avatar', 'binary-download'],
   ['PUT /api/v1/me/profile/avatar', 'binary-upload'],
   ['GET /api/v1/me/profile/thumbnail', 'binary-download'],
@@ -22,6 +22,20 @@ const avatarTransfers = new Map([
   ['GET /api/v1/profiles/{principalId}/thumbnail', 'binary-download'],
   ['GET /api/v1/polls/{pollId}/ballots/named/people/{principalId}/avatar', 'binary-download'],
   ['GET /api/v1/works/{workId}/people/{principalId}/avatar', 'binary-download'],
+  ['GET /api/v1/announcements/{id}/files/{f}/content', 'binary-download'],
+  ['GET /api/v1/polls/{id}/files/{file}/content', 'binary-download'],
+  ['GET /api/v1/works/{w}/files/{f}/content', 'binary-download'],
+  ['POST /api/v1/projects/{project}/media/{purpose}/uploads', 'binary-upload'],
+  ['GET /api/v1/projects/{project}/media/{purpose}/{image}/content', 'binary-download'],
+  ['HEAD /api/v1/projects/{project}/media/{purpose}/{image}/content', 'binary-headers'],
+  ['POST /api/v1/projects/{project}/media/{kind}/{document}/uploads', 'binary-upload'],
+  ['GET /api/v1/projects/{project}/media/{kind}/{document}/{image}/content', 'binary-download'],
+  ['HEAD /api/v1/projects/{project}/media/{kind}/{document}/{image}/content', 'binary-headers'],
+  ['GET /api/v1/projects/{project}/media/cover/{image}/thumbnail', 'binary-download'],
+  ['GET /api/v1/me/project-invitations/{invitation}/brief/cover/{revision}/{image}/thumbnail', 'binary-download'],
+  ['POST /api/v1/projects/{project}/media/post/{post}/uploads', 'binary-upload'],
+  ['GET /api/v1/projects/{project}/media/post/{post}/{image}/content', 'binary-download'],
+  ['HEAD /api/v1/projects/{project}/media/post/{post}/{image}/content', 'binary-headers'],
 ]);
 
 function concretePaths(path) {
@@ -115,7 +129,7 @@ function checkCoverage(spec, index) {
   const eligible = new Map();
   const uncovered = new Set();
   for (const route of [...index.routes, ...index.protocolRoutes]) {
-    if (!route.typedEligible && avatarTransfers.get(`${route.method} ${route.path}`) !== route.transport) continue;
+    if (!route.typedEligible && binaryTransfers.get(`${route.method} ${route.path}`) !== route.transport) continue;
     for (const path of concretePaths(route.path)) {
       const label = `${route.method} ${path}`;
       const key = `${route.method} ${normalize(path)}`;
@@ -135,7 +149,7 @@ function checkCoverage(spec, index) {
       if (!methods.has(method)) continue;
       const label = `${method.toUpperCase()} ${path}`;
       const route = eligible.get(`${method.toUpperCase()} ${normalize(path)}`);
-      if (!route) throw new Error(`Operation is not an eligible browser JSON or private avatar route: ${label}`);
+      if (!route) throw new Error(`Operation is not an eligible browser JSON or private binary route: ${label}`);
       if (!uncovered.delete(route.label)) throw new Error(`Duplicate normalized operation: ${label}`);
       if (op['x-source'] !== route.source) {
         throw new Error(`Stale x-source for ${label}: expected ${route.source}`);

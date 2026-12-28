@@ -1,24 +1,27 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.ContentFileName;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
-import org.springframework.core.io.Resource;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ImageHeaderInspector;
+import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.work.WorkCommands.Receipt;
 
 public final class WorkFileService {
-    public enum ReadMode {
-        ATTACHMENT,
-        INLINE
-    }
-
     public record Upload(String fileName, long size) {}
 
     public record Delete(long filesVersion, boolean confirmed) {}
@@ -51,55 +54,47 @@ public final class WorkFileService {
             String unusedBytes,
             String maxTotalBytes) {}
 
-    public record OpenedFile(
-            Resource resource,
-            String name,
-            long size,
-            String sha256,
-            String mediaType,
-            ReadMode mode) {}
-
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final WorkMapper works;
     private final WorkFileMapper files;
     private final WorkCommands commands;
+    private final ContentCommandAudit commandAudit;
     private final WorkProperties properties;
-    private final WorkText text;
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
     private final WorkImages images;
-    private final WorkImageInspector inspector;
+    private final ImageHeaderInspector inspector;
     private final ProtectedCursor cursors;
-    private final TransactionTemplate tx;
+    private final ContentFileMaintenance maintenance;
 
     public WorkFileService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkFileMapper files,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             WorkProperties properties,
-            WorkText text,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             WorkImages images,
-            WorkImageInspector inspector,
+            ImageHeaderInspector inspector,
             ProtectedCursor cursors,
-            PlatformTransactionManager transactions) {
+            ContentFileMaintenance maintenance) {
         this.access = access;
         this.authority = authority;
         this.works = works;
         this.files = files;
         this.commands = commands;
+        this.commandAudit = commandAudit;
         this.properties = properties;
-        this.text = text;
         this.store = store;
         this.coordinator = coordinator;
         this.images = images;
         this.inspector = inspector;
         this.cursors = cursors;
-        tx = new TransactionTemplate(transactions);
+        this.maintenance = maintenance;
     }
 
     public Receipt upload(
@@ -110,7 +105,7 @@ public final class WorkFileService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_FILE_UPLOADED",
@@ -126,7 +121,7 @@ public final class WorkFileService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_FILE_USES_CHANGED",
@@ -143,7 +138,7 @@ public final class WorkFileService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_FILE_DELETED",
@@ -170,7 +165,7 @@ public final class WorkFileService {
                 c -> {
                     var scope =
                             view.equals("MANAGEMENT")
-                                    ? authority.manager(c.caller(), work)
+                                    ? authority.fileManager(c.caller(), work)
                                     : authority.read(c.caller(), work);
                     var binding =
                             WorkService.binding(
@@ -201,7 +196,7 @@ public final class WorkFileService {
                                 cursors.next(
                                         binding, page, last.createdAt().toString(), last.fileId());
                     }
-                    if (view.equals("MANAGEMENT")) authority.manager(c.caller(), work);
+                    if (view.equals("MANAGEMENT")) authority.fileManager(c.caller(), work);
                     else authority.read(c.caller(), work);
                     return new WorkService.Page<>(
                             rows.stream().map(WorkFileService::descriptor).toList(), next);
@@ -213,10 +208,10 @@ public final class WorkFileService {
                 actor,
                 true,
                 c -> {
-                    var scope = authority.manager(c.caller(), work);
+                    var scope = authority.fileManager(c.caller(), work);
                     var total = files.summary(work);
                     if (total.total() != scope.work().fileBytes()) unavailable();
-                    authority.manager(c.caller(), work);
+                    authority.fileManager(c.caller(), work);
                     return new Summary(
                             Long.toString(scope.work().filesVersion()),
                             Long.toString(total.total()),
@@ -248,12 +243,12 @@ public final class WorkFileService {
             InterventionContext intervention) {
         if (body == null || body.size() < 0) invalid();
         validKey(key);
-        String name = text.fileName(body.fileName());
+        String name = ContentFileName.require(body.fileName());
         String fingerprint = hash("WORK_FILE_UPLOADED", work, name, body.size(), intervention);
         var first =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var prior = commands.replay(c, key, fingerprint);
                             if (prior != null) return new UploadStart(prior, null);
@@ -276,7 +271,7 @@ public final class WorkFileService {
             var receipt =
                     access.withContentCaller(
                             actor,
-                            intervention,
+                            intervention != null,
                             c -> {
                                 var prior = commands.replay(c, key, fingerprint);
                                 if (prior != null) return prior;
@@ -333,23 +328,17 @@ public final class WorkFileService {
                                         fingerprint);
                             });
             committed = true;
+            permit.completed();
+            store.queueVariants(file, stored.size(), stored.sha256(), null);
             return receipt;
         } catch (IOException error) {
             throw new ApiException(ApiErrorCode.FILE_TRANSFER_FAILED);
         } finally {
-            if (!committed) discardUncommitted(file);
+            if (!committed) maintenance.discardUncommitted(file);
         }
     }
 
     private record UploadStart(Receipt prior, UUID actor) {}
-
-    private void discardUncommitted(UUID file) {
-        try {
-            if (!tx.execute(s -> files.known(file))) store.delete(file);
-        } catch (Exception unknown) {
-            /* A commit outcome or database outage must never delete possibly committed content. */
-        }
-    }
 
     private void capacity(WorkMapper.Row work, long bytes) {
         if (bytes > properties.files().maxTotalBytes()
@@ -384,7 +373,7 @@ public final class WorkFileService {
         var prior =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var saved = commands.replay(c, key, fingerprint);
                             if (saved == null)
@@ -396,7 +385,7 @@ public final class WorkFileService {
         var prepared = images.prepare(actor, work, cover, intervention);
         return access.withContentCaller(
                 actor,
-                intervention,
+                intervention != null,
                 c -> {
                     var saved = commands.replay(c, key, fingerprint);
                     if (saved != null) return saved;
@@ -470,7 +459,7 @@ public final class WorkFileService {
         var receipt =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var prior = commands.replay(c, key, fingerprint);
                             if (prior != null) return prior;
@@ -516,12 +505,17 @@ public final class WorkFileService {
                                     key,
                                     fingerprint);
                         });
-        cleanup();
+        maintenance.processDeletions();
         return receipt;
     }
 
-    public OpenedFile open(
-            EntryActor actor, UUID work, UUID file, ReadMode mode, WorkFileReadScope scope) {
+    public OpenedContentFile open(
+            EntryActor actor,
+            UUID work,
+            UUID file,
+            ReadMode mode,
+            ContentFileStore.Variant variant,
+            ContentFileReadScope scope) {
         if (mode == null || scope == null) invalid();
         var row =
                 access.withContentReader(
@@ -534,27 +528,26 @@ public final class WorkFileService {
                             if (locked.size() != 1) missing();
                             current = locked.getFirst();
                             WorkImages.active(current);
-                            scope.acquire();
-                            ContentFileStore.FileReadLease lease =
-                                    store.pinRead(file, current.size(), current.sha256());
-                            try {
-                                scope.adopt(lease, c.proof(), c.deadline());
-                                scope.narrow(permission.supportUntil());
-                                return current;
-                            } catch (RuntimeException failure) {
-                                try {
-                                    lease.close();
-                                } catch (IOException close) {
-                                    failure.addSuppressed(close);
-                                }
-                                throw failure;
-                            }
+                            var modeUntil = readModeUntil(c, permission, current, mode);
+                            scope.adopt(
+                                    c.caller().id(),
+                                    store.selectRead(
+                                            file,
+                                            current.size(),
+                                            current.sha256(),
+                                            current.imageMediaType(),
+                                            variant),
+                                    c.proof(),
+                                    c.deadline());
+                            scope.narrow(permission.supportUntil());
+                            scope.narrow(modeUntil);
+                            return current;
                         });
         try {
             scope.preflight();
             String media = "application/octet-stream";
-            WorkImageInspector.ImageInfo info = null;
-            if (mode == ReadMode.INLINE) {
+            ImageHeaderInspector.ImageInfo info = null;
+            if (mode == ReadMode.INLINE && !scope.derived()) {
                 if (row.imageMediaType() != null) media = row.imageMediaType();
                 else {
                     try (var lease = store.pinRead(file, row.size(), row.sha256())) {
@@ -570,6 +563,7 @@ public final class WorkFileService {
                     c -> {
                         var permission = authority.read(c.caller(), work);
                         var current = visible(c, permission, file);
+                        scope.narrow(readModeUntil(c, permission, current, mode));
                         if (current.size() != row.size() || !current.sha256().equals(row.sha256()))
                             unavailable();
                         scope.narrow(c.deadline());
@@ -583,23 +577,35 @@ public final class WorkFileService {
                                             inspected.height()));
                         return null;
                     });
-            return new OpenedFile(
-                    new PinnedWorkFileResource(scope, file, row.displayName(), row.size()),
-                    row.displayName(),
-                    row.size(),
-                    row.sha256(),
-                    media,
-                    mode);
+            if (variant != null && !scope.derived())
+                store.queueVariants(file, row.size(), row.sha256(), media);
+            return scope.response(row.displayName(), media, mode);
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }
     }
 
+    private Instant readModeUntil(
+            ContentAccess.Context context,
+            WorkMapper.Access permission,
+            WorkFileMapper.File file,
+            ReadMode mode) {
+        var uses = file.uses();
+        if (mode == ReadMode.DOWNLOAD_ATTACHMENT && !uses.contains("DOWNLOAD_ATTACHMENT"))
+            missing();
+        if (mode == ReadMode.ATTACHMENT
+                && !uses.isEmpty()
+                && !uses.contains("DOWNLOAD_ATTACHMENT")
+                && !uses.contains("COVER"))
+            return authority.manager(context.caller(), permission.workId()).supportUntil();
+        return null;
+    }
+
     private WorkFileMapper.File visible(
-            WorkAccess.Context c, WorkMapper.Access permission, UUID id) {
+            ContentAccess.Context c, WorkMapper.Access permission, UUID id) {
         var row = files.find(permission.workId(), id);
         WorkImages.active(row);
-        if (row.uses().isEmpty()) authority.manager(c.caller(), permission.workId());
+        if (row.uses().isEmpty()) authority.fileManager(c.caller(), permission.workId());
         return row;
     }
 
@@ -621,37 +627,5 @@ public final class WorkFileService {
                 file.uses(),
                 file.uses().isEmpty() ? "UNUSED" : "USED",
                 file.createdAt());
-    }
-
-    public void cleanup() {
-        if (!store.ready()) return;
-        var intents = tx.execute(s -> files.intents(commands.now(), properties.cleanup().batch()));
-        for (var intent : intents) {
-            if (!store.storeId().equals(intent.storeId())) {
-                store.fail();
-                throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
-            }
-            try {
-                if (store.delete(intent.fileId()))
-                    tx.executeWithoutResult(
-                            s -> required(files.completed(intent.storeId(), intent.fileId())));
-            } catch (IOException failure) {
-                tx.executeWithoutResult(
-                        s ->
-                                required(
-                                        files.failed(
-                                                intent.storeId(),
-                                                intent.fileId(),
-                                                commands.now())));
-            }
-        }
-        try {
-            store.cleanupOrphans(
-                    commands.now().minus(properties.cleanup().orphanGrace()),
-                    id -> tx.execute(s -> files.known(id)),
-                    properties.cleanup().batch() - intents.size());
-        } catch (IOException error) {
-            store.fail();
-        }
     }
 }

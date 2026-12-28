@@ -12,6 +12,8 @@
 
 目录及解释均报告数值 `protocolVersion: 1` 和小写十六进制 SHA-256 `catalogRevision`。服务启动时按键排序定义，将 UTF-8 字段作长度前缀编码，并对依赖／检查集合排序；涵盖键、来源、作用域、访客可授予与委派、路径、实现标志及两个集合。运行时 `ownerAvailable`、使用者、时间及资源决策不参与摘要。摘要是关联标记，不是权限或对非可信响应的签名。
 
+V94 的项目权限不接受能力配置或普通角色。`project.audit.read` 只表示负责人或平台有界审阅；项目管理员日常审计使用 `project.daily_audit.read`。`project.work.create` 绑定项目；编辑、发布、归档、署名管理、草稿删除绑定精确作品。`project.work.edit` 可匹配当前明确确认协作的合资格作者，其他操作不可复用此解释。见[固定项目策略](../collaboration/project-management.md#固定治理策略v94)。
+
 ## API与隐私
 
 - GET `/api/v1/authorization/capabilities`：currenteligible已入站browser，`{protocolVersion,catalogRevision,capabilities:[{key,source,scopeType,visitorGrantable,delegable,path,implemented,ownerAvailable,requiredCapabilities,remainingChecks}]}`；固定定义无peruserALLOW。

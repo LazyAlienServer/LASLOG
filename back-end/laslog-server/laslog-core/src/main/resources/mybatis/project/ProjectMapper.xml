@@ -7,6 +7,8 @@
         <arg column="suspension_imposed" javaType="_boolean"/><arg column="suspension_until" javaType="java.time.Instant"/><arg column="created_at" javaType="java.time.Instant"/>
         <arg column="archive_reason" javaType="java.lang.String"/>
         <arg column="name" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/>
+        <arg column="project_type" javaType="java.lang.String"/><arg column="business_status" javaType="java.lang.String"/>
+        <arg column="deletion_executing" javaType="_boolean"/>
     </constructor></resultMap>
     <resultMap id="access" type="org.las.log.project.ProjectMapper$Access"><constructor>
         <idArg column="project_id" javaType="java.util.UUID"/>
@@ -19,27 +21,233 @@
         <arg column="principal_id" javaType="java.util.UUID"/><arg column="membership_id" javaType="java.util.UUID"/><arg column="joined_at" javaType="java.time.Instant"/>
         <arg column="kind" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/>
     </constructor></resultMap>
-    <sql id="proofJoins">
-        CROSS JOIN LATERAL(SELECT #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=p.project_id AND o.principal_id=#{principal}) AS is_owner,
-          #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=p.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL) AS is_member,
-          p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}) AS suspended) relation
-        LEFT JOIN LATERAL(SELECT true AS present,a.expires_at FROM laslog.project_administrator_assignments a WHERE relation.is_member AND a.project_id=p.project_id AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})) administrator ON true
-        CROSS JOIN LATERAL(SELECT count(*)&gt;0 AS present,CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS expires_at FROM laslog.visitor_access_assignments v WHERE v.principal_id=#{principal} AND v.scope_type='PROJECT' AND v.scope_id=p.project_id AND v.capability='project.content.read' AND v.state='ACTIVE' AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})) visitor
-        CROSS JOIN LATERAL(SELECT #{platformAdmin} OR relation.is_owner OR (#{platformMember} AND (p.visibility='MEMBER_VISIBLE' OR relation.is_member)) AS base_read,
-          relation.is_owner OR (COALESCE(administrator.present,false) AND EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=p.project_id AND c.capability='project.member.manage')) AS member_manage,
-          relation.is_owner OR (COALESCE(administrator.present,false) AND EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=p.project_id AND c.capability='project.profile.update')) AS profile_update) base
-        CROSS JOIN LATERAL(SELECT (NOT relation.suspended OR relation.is_owner OR #{platformAdmin}) AND (base.base_read OR (p.visitor_admission AND visitor.present)) AS readable,
-          LEAST(CASE WHEN COALESCE(administrator.present,false) THEN administrator.expires_at END,CASE WHEN NOT base.base_read AND p.visitor_admission AND visitor.present THEN visitor.expires_at END) AS authority_until) proof
-    </sql>
     <sql id="proofFields">p.*,relation.is_owner,relation.is_member,COALESCE(administrator.present,false) AS is_administrator,base.member_manage,base.profile_update,proof.readable,relation.suspended,proof.authority_until</sql>
-    <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/> WHERE p.project_id=#{id} FOR SHARE OF p</select>
+    <resultMap id="searchRow" type="org.las.log.project.ProjectMapper$SearchRow"><constructor>
+        <arg column="project_id" javaType="java.util.UUID"/>
+        <arg column="name" javaType="java.lang.String"/>
+        <arg column="summary" javaType="java.lang.String"/>
+        <arg column="project_type" javaType="java.lang.String"/>
+        <arg column="business_status" javaType="java.lang.String"/>
+        <arg column="lifecycle" javaType="java.lang.String"/>
+        <arg column="updated_at" javaType="java.time.Instant"/>
+        <arg column="rank" javaType="_int"/>
+        <arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="search" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT p.project_id,p.name,p.summary,p.project_type,p.business_status,p.lifecycle,
+               p.updated_at,relevance.rank,proof.authority_until
+        FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="p.name"/>
+            <property name="auxiliary" value="p.summary"/>
+        </include>
+        WHERE <include refid="org.las.log.project.ProjectReadSql.currentReadable"/>
+          <if test="point != null">
+            AND (relevance.rank &gt; #{point.rank} OR (relevance.rank = #{point.rank}
+                AND (p.updated_at,p.project_id) &lt; (#{point.at},#{point.id})))
+          </if>
+        ORDER BY relevance.rank, p.updated_at DESC, p.project_id DESC
+        LIMIT #{limit}
+    </select>
+    <select id="pinSearch" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT project_id FROM laslog.projects
+        WHERE project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY project_id FOR SHARE
+    </select>
+    <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/> WHERE p.project_id=#{id} FOR SHARE OF p</select>
+    <select id="workspace" resultType="org.las.log.project.ProjectMapper$WorkspaceRow" useCache="false" flushCache="true">
+        <bind name="platformMember" value="true"/>
+        <bind name="platformAdmin" value="false"/>
+        SELECT p.project_id,p.name,p.lifecycle,p.project_type,p.business_status,
+          CASE WHEN relation.is_owner THEN 'OWNER' WHEN administrator.present THEN 'ADMINISTRATOR' ELSE 'MEMBER' END AS relationship,
+          GREATEST(p.updated_at,g.last_activity) AS activity_at,proof.authority_until
+        FROM laslog.project_memberships own
+        JOIN laslog.projects p ON p.project_id=own.project_id
+        LEFT JOIN laslog.project_progress g ON g.project_id=p.project_id
+        <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        WHERE own.principal_id=#{principal} AND own.ended_at IS NULL AND proof.readable AND NOT p.deletion_executing
+          AND NOT EXISTS (SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
+        ORDER BY activity_at DESC,p.project_id DESC LIMIT 3
+    </select>
+    <select id="lockWorkspaceProjects" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT project_id FROM laslog.projects
+        WHERE project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY project_id FOR SHARE
+    </select>
+    <select id="workspaceCovers" resultType="org.las.log.project.ProjectMapper$WorkspaceCover" useCache="false">
+        SELECT i.project_id,i.image_id FROM laslog.project_media_images i
+        JOIN laslog.project_media_documents d USING(project_id,document_kind,document_id)
+        JOIN laslog.content_files c ON c.file_id=i.image_id
+          AND c.owner_kind='PROJECT_MEDIA' AND c.owner_id=i.project_id AND c.state='ACTIVE'
+        WHERE i.document_kind='COVER' AND i.document_id=i.project_id AND i.unreferenced_at IS NULL
+          AND d.state='BOUND'
+          AND i.project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+    <sql id="personCurrentProject">
+        proof.readable AND NOT p.deletion_executing
+        AND NOT EXISTS (SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
+    </sql>
+    <select id="personTotals" resultType="org.las.log.project.ProjectMapper$PersonTotals" useCache="false" flushCache="true">
+        <bind name="platformMember" value="true"/>
+        WITH candidates AS MATERIALIZED (
+          SELECT p.project_id,proof.authority_until
+          FROM laslog.projects p
+          JOIN (
+            SELECT project_id FROM laslog.project_memberships WHERE principal_id=#{person} AND ended_at IS NULL
+            <if test="includePosts">
+              UNION SELECT project_id FROM laslog.project_posts WHERE author_id=#{person}
+            </if>
+          ) content USING(project_id)
+          <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+          WHERE <include refid="personCurrentProject"/>
+          ORDER BY p.project_id FOR SHARE OF p
+        )
+        SELECT
+          <choose><when test="includePosts">
+            (SELECT count(*) FROM candidates c JOIN laslog.project_memberships m USING(project_id)
+             WHERE m.principal_id=#{person} AND m.ended_at IS NULL)
+          </when><otherwise>(SELECT count(*) FROM candidates)</otherwise></choose> AS projects,
+          <choose><when test="includePosts">
+            (SELECT count(*) FROM candidates c JOIN laslog.project_posts post USING(project_id)
+              JOIN laslog.content_likes l ON l.liked_post=post.post_id
+              WHERE post.author_id=#{person} AND NOT laslog.profile_is_suppressed(l.liker_id))
+          </when><otherwise>0::bigint</otherwise></choose> AS post_likes,
+          (SELECT min(authority_until) FROM candidates) AS authority_until
+    </select>
+    <select id="personProjects" resultType="org.las.log.project.ProjectMapper$WorkspaceRow" useCache="false" flushCache="true">
+        <bind name="platformMember" value="true"/>
+        SELECT p.project_id,p.name,p.lifecycle,p.project_type,p.business_status,target.relationship,activity.at AS activity_at,
+          LEAST(proof.authority_until,target.until) AS authority_until
+        FROM laslog.project_memberships m JOIN laslog.projects p USING(project_id)
+        LEFT JOIN laslog.project_progress g ON g.project_id=p.project_id
+        <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        LEFT JOIN laslog.project_administrator_assignments target_admin
+          ON target_admin.project_id=p.project_id AND target_admin.principal_id=#{person}
+          AND target_admin.ended_at IS NULL AND (target_admin.expires_at IS NULL OR target_admin.expires_at&gt;#{at})
+        CROSS JOIN LATERAL (SELECT GREATEST(p.updated_at,g.last_activity) AS at) activity
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN EXISTS (SELECT 1 FROM laslog.project_owners o WHERE o.project_id=p.project_id AND o.principal_id=#{person}) THEN 'OWNER'
+            WHEN target_admin.principal_id IS NOT NULL THEN 'ADMINISTRATOR' ELSE 'MEMBER' END AS relationship,
+            target_admin.expires_at AS until
+        ) target
+        WHERE m.principal_id=#{person} AND m.ended_at IS NULL AND <include refid="personCurrentProject"/>
+          <if test="filter.lifecycle != null">AND p.lifecycle=#{filter.lifecycle}</if>
+          <if test="filter.type != null">
+            <choose><when test="filter.type == 'UNCLASSIFIED'">AND p.project_type IS NULL</when><otherwise>AND p.project_type=#{filter.type}</otherwise></choose>
+          </if>
+          <if test="filter.status != null">
+            <choose><when test="filter.status == 'UNCLASSIFIED'">AND p.business_status IS NULL</when><otherwise>AND p.business_status=#{filter.status}</otherwise></choose>
+          </if>
+          <if test="filter.relationship != null">AND target.relationship=#{filter.relationship}</if>
+          <if test="after != null">
+            AND (p.lifecycle&gt;#{afterLifecycle} OR (p.lifecycle=#{afterLifecycle} AND (activity.at,p.project_id)&lt;(#{after},#{afterId})))
+          </if>
+        ORDER BY p.lifecycle,activity.at DESC,p.project_id DESC LIMIT #{limit}
+    </select>
+    <select id="governanceCount" resultType="_long" useCache="false">
+        SELECT count(*) FROM laslog.projects p
+        WHERE NOT p.deletion_executing AND NOT EXISTS (
+            SELECT 1 FROM laslog.project_suppression_roots r WHERE r.project_id=p.project_id)
+    </select>
+    <sql id="manageable">AND (#{platformAdmin} OR relation.is_owner OR COALESCE(administrator.present,false))</sql>
+    <sql id="listOrder">ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p</sql>
     <select id="list" resultMap="access" useCache="false">
-        SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/>
+        SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
         WHERE proof.readable
-          <if test="relationship == 'MANAGEABLE'">AND (#{platformAdmin} OR relation.is_owner OR COALESCE(administrator.present,false))</if>
+          <if test="relationship == 'MANAGEABLE'"><include refid="manageable"/></if>
           <if test="relationship == 'MINE'">AND (relation.is_member OR relation.is_owner)</if>
+          <choose>
+              <when test="type == 'UNCLASSIFIED'">AND p.project_type IS NULL</when>
+              <when test="type != null">AND p.project_type=#{type}</when>
+          </choose>
+          <choose>
+              <when test="status == 'UNCLASSIFIED'">AND p.business_status IS NULL</when>
+              <when test="status != null">AND p.business_status=#{status}</when>
+          </choose>
+          <if test="lifecycle != null">AND p.lifecycle=#{lifecycle}</if>
+          <if test="search != null">
+              AND (strpos(lower(p.name), lower(#{search}))&gt;0 OR strpos(lower(p.summary), lower(#{search}))&gt;0)
+          </if>
           <if test="lastTime != null">AND (p.created_at,p.project_id)&lt;(#{lastTime},#{lastId})</if>
-        ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p
+        <include refid="listOrder"/>
+    </select>
+    <resultMap id="manageableProject" type="org.las.log.project.ProjectMapper$ManageableProject"><constructor>
+        <idArg column="project_id" javaType="java.util.UUID"/><arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="manageableProjects" resultMap="manageableProject" useCache="false">
+        SELECT p.project_id,proof.authority_until
+        FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        WHERE proof.readable <include refid="manageable"/>
+        <include refid="listOrder"/>
+    </select>
+    <select id="referenceTargets" resultMap="access" useCache="false" flushCache="true">
+        SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        WHERE p.project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        AND <include refid="org.las.log.project.ProjectReadSql.currentReadable"/>
+        ORDER BY p.project_id FOR SHARE OF p
+    </select>
+    <select id="referenceSources" resultMap="access" useCache="false" flushCache="true">
+        SELECT <include refid="proofFields"/>
+        FROM laslog.resource_references edge JOIN laslog.reference_documents source USING (document_id)
+        JOIN laslog.projects p ON p.project_id=source.source_project
+        <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        WHERE source.source_field='PROJECT_DESCRIPTION' AND edge.target_kind=#{target.kind} AND edge.target_id=#{target.id}
+        AND <include refid="org.las.log.project.ProjectReadSql.currentReadable"/>
+        <if test="after != null">AND p.project_id&gt;#{after}</if>
+        ORDER BY p.project_id LIMIT #{limit} FOR SHARE OF p
     </select>
     <select id="members" resultMap="member" useCache="false">SELECT m.principal_id,m.membership_id,m.joined_at,CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN 'DELETED_USER' WHEN f.member THEN 'MEMBER' WHEN f.principal_id IS NOT NULL THEN 'VISITOR' ELSE 'UNENTERED' END kind,CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE h.canonical_handle END handle,CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE f.display_name END display_name,NOT laslog.profile_is_suppressed(p.principal_id) AND EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) has_avatar FROM laslog.project_memberships m JOIN laslog.platform_principals p USING(principal_id) LEFT JOIN laslog.platform_profiles f USING(principal_id) LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current WHERE m.project_id=#{id} AND m.ended_at IS NULL <if test="after != null">AND m.principal_id&gt;#{after}</if> ORDER BY m.principal_id LIMIT #{limit}</select>
+    <resultMap id="platformGovernanceRow" type="org.las.log.project.ProjectQueryService$GovernanceRow">
+        <constructor>
+            <arg column="project_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
+            <arg column="project_type" javaType="java.lang.String"/><arg column="owner_label" javaType="java.lang.String"/>
+            <arg column="member_count" javaType="_long"/><arg column="lifecycle" javaType="java.lang.String"/>
+            <arg column="visibility" javaType="java.lang.String"/><arg column="suspended" javaType="_boolean"/>
+            <arg column="deletion" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <!-- Only called by qualified platform review; use the same project proof with that checked authority. -->
+    <select id="platformList" resultMap="platformGovernanceRow" useCache="false" flushCache="true">
+        <bind name="platformMember" value="true"/>
+        <bind name="platformAdmin" value="true"/>
+        WITH selected AS MATERIALIZED (
+            SELECT p.project_id,p.name,p.project_type,p.lifecycle,p.visibility,relation.suspended,
+              CASE WHEN d.state IN ('WAITING','HELD','EXECUTING') THEN d.state END AS deletion,p.created_at
+            FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+            LEFT JOIN laslog.project_deletion_requests d ON d.project_id=p.project_id
+              AND d.state IN ('WAITING','HELD','EXECUTING')
+            WHERE proof.readable
+            <if test="!filter.q.isEmpty()">AND strpos(lower(p.name), lower(#{filter.q})) &gt; 0</if>
+            <choose>
+                <when test="filter.type == 'UNCLASSIFIED'">AND p.project_type IS NULL</when>
+                <when test="filter.type != null">AND p.project_type=#{filter.type}</when>
+            </choose>
+            <if test="filter.visibility != null">AND p.visibility=#{filter.visibility}</if>
+            <if test="filter.owner != null">
+                AND EXISTS (SELECT 1 FROM laslog.project_owners own WHERE own.project_id=p.project_id
+                  AND own.principal_id=#{filter.owner} AND NOT laslog.profile_is_suppressed(own.principal_id))
+            </if>
+            <choose>
+                <when test="filter.phase == 'SUSPENDED'">AND relation.suspended</when>
+                <when test="filter.phase == 'ARCHIVED'">AND p.lifecycle='ARCHIVED'</when>
+                <when test="filter.phase == 'DELETING'">AND d.state IN ('WAITING','HELD','EXECUTING')</when>
+            </choose>
+            <if test="lastTime != null">AND (p.created_at,p.project_id)&lt;(#{lastTime},#{lastId})</if>
+            ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p
+        ), roster AS (
+            SELECT m.project_id,count(*) AS total FROM laslog.project_memberships m JOIN selected s USING (project_id)
+            WHERE m.ended_at IS NULL AND NOT laslog.profile_is_suppressed(m.principal_id) GROUP BY m.project_id
+        ), owners AS (
+            SELECT DISTINCT ON (o.project_id) o.project_id, coalesce(f.display_name,'@'||h.canonical_handle) AS label
+            FROM laslog.project_owners o JOIN selected s USING (project_id)
+            JOIN laslog.platform_principals i USING (principal_id) JOIN laslog.platform_profiles f USING (principal_id)
+            LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=o.principal_id AND h.is_current
+            WHERE i.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(o.principal_id)
+              AND (f.display_name IS NOT NULL OR h.canonical_handle IS NOT NULL)
+            ORDER BY o.project_id,o.principal_id
+        )
+        SELECT s.*,o.label AS owner_label,coalesce(r.total,0) AS member_count
+        FROM selected s LEFT JOIN roster r USING (project_id) LEFT JOIN owners o USING (project_id)
+        ORDER BY s.created_at DESC,s.project_id DESC
+    </select>
 </mapper>

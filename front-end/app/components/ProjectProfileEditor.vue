@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
+import { fetchEntry } from '~/utils/entry'
+import { fetchProjectAuthority, fetchProjectGovernance } from '~/utils/projects'
 import type { ProjectGovernance } from '~/utils/projects'
 import {
   fetchProjectProfile,
@@ -38,6 +40,29 @@ const confirmed = ref(false)
 const retryConfirmed = ref(false)
 const busy = ref(false)
 const error = ref('')
+const account = ref<string | null>(null)
+const effectiveGovernance = shallowRef<ProjectGovernance | null>(null)
+const draftLabels = { name: '项目名称', summary: '项目简介' }
+function profileBase(profile: ProjectProfile) {
+  return { version: profile.revision, fields: { name: profile.name, summary: profile.summary ?? '' } }
+}
+async function readEditableProfile() {
+  const id = props.governance.projectId
+  const [profile, governance, authority, entry] = await Promise.all([
+    fetchProjectProfile(id), fetchProjectGovernance(id), fetchProjectAuthority(id), fetchEntry(),
+  ])
+  if (profile.revision !== governance.managementVersion || profile.revision !== authority.managementVersion || governance.ownerSetVersion !== authority.ownerSetVersion) throw new Error('Profile changed during inspection')
+  account.value = entry.principalId
+  checked.value = profile; effectiveGovernance.value = governance
+  if (!entry.principalId || props.readOnly || (props.intervention ? !authority.platformReview : !authority.profileUpdate || !authority.mutable)) return null
+  return profileBase(profile)
+}
+const localDraft = useContentDraft({
+  key: () => account.value ? [account.value, 'project', props.governance.projectId] : null,
+  fields: () => ({ name: name.value, summary: summary.value }),
+  apply: (fields) => { name.value = fields.name ?? ''; summary.value = fields.summary ?? ''; confirmed.value = false },
+  readRemote: readEditableProfile,
+})
 let generation = 0
 const valid = computed(() => {
   try {
@@ -51,6 +76,9 @@ const valid = computed(() => {
 function clear() {
   generation++
   checked.value = null
+  effectiveGovernance.value = null
+  account.value = null
+  localDraft.hide()
   command.value = null
   receipt.value = null
   name.value = ''
@@ -70,12 +98,15 @@ async function inspect() {
   busy.value = true
   error.value = ''
   try {
-    const result = await fetchProjectProfile(props.governance.projectId)
-    if (result.revision !== props.governance.managementVersion) throw new Error('Project changed during inspection')
-    if (current === generation) {
-      checked.value = result
-      name.value = result.name
-      summary.value = result.summary ?? ''
+    const remote = await readEditableProfile()
+    if (current !== generation) return
+    if (remote) {
+      if (localDraft.ready.value) localDraft.review(remote)
+      else await localDraft.open(remote)
+    } else {
+      localDraft.hide()
+      checked.value = null
+      error.value = '当前没有项目资料编辑权限。'
     }
   } catch {
     if (current === generation) {
@@ -95,13 +126,23 @@ async function submit(retry = false) {
     if (!original || !retryConfirmed.value) return
   } else {
     if (props.disabled || props.readOnly || !checked.value || !confirmed.value || !valid.value || command.value) return
-    original = {
-      checked: checked.value,
-      governance: props.governance,
-      ...projectProfileText(name.value, summary.value),
-      intervention: props.intervention ? { context: context.value, reason: reason.value } : undefined,
-      key: crypto.randomUUID(),
-    }
+    busy.value = true
+    try {
+      if (!await localDraft.prepareCommit()) return
+      const expected = localDraft.base.value?.version
+      const remote = await localDraft.refreshRemote()
+      if (!remote || expected !== remote.version || localDraft.conflict.value || !checked.value || !effectiveGovernance.value) {
+        localDraft.finishSubmission()
+        return
+      }
+      original = {
+        checked: checked.value,
+        governance: effectiveGovernance.value,
+        ...projectProfileText(name.value, summary.value),
+        intervention: props.intervention ? { context: context.value, reason: reason.value } : undefined,
+        key: crypto.randomUUID(),
+      }
+    } finally { busy.value = false }
   }
   if (!original) return
   const current = ++generation
@@ -112,7 +153,6 @@ async function submit(retry = false) {
   retryConfirmed.value = false
   busy.value = true
   error.value = ''
-  emit('changed')
   try {
     const result = await updateProjectProfile(
       original.checked,
@@ -123,17 +163,17 @@ async function submit(retry = false) {
       original.intervention,
     )
     if (current === generation) {
+      await localDraft.markSynced({ name: original.name, summary: original.summary ?? '' }, `saved:${result.operationId}`)
       receipt.value = result
       command.value = null
-      name.value = ''
-      summary.value = ''
+      emit('changed')
     }
   } catch (value) {
     if (current === generation) {
       if (value instanceof ApiFailure && value.kind === 'http' && value.status !== null && value.status < 500) {
         command.value = null
-        name.value = ''
-        summary.value = ''
+        localDraft.finishSubmission()
+        await localDraft.refreshRemote()
         error.value = '保存被当前权限、版本、只读状态或文本规则拒绝。请重新检查并再次确认，不自动重放。'
       } else error.value = '项目资料保存结果未确认，可能已提交；按原操作键只读检查或明确重试原命令。'
     }
@@ -155,10 +195,9 @@ async function lookup() {
       original.checked.projectId,
     )
     if (current === generation) {
+      await localDraft.markSynced({ name: original.name, summary: original.summary ?? '' }, `saved:${result.operationId}`)
       receipt.value = result
       command.value = null
-      name.value = ''
-      summary.value = ''
       emit('changed')
     }
   } catch (value) {
@@ -196,19 +235,20 @@ onBeforeUnmount(clear)
     <button class="button secondary" :disabled="busy || disabled || !!command" @click="inspect">检查当前项目资料版本</button>
     <p v-if="readOnly">当前只读，可读取资料，但不能提交修改。</p>
     <form v-if="checked && !command" class="entry-confirm" @submit.prevent="submit()">
-      <p>已检查项目 {{ checked.projectId }} · 资料版本 {{ checked.revision }} · 负责人集合 {{ governance.ownerSetVersion }}</p>
+      <p>已检查项目 {{ checked.projectId }} · 资料版本 {{ checked.revision }} · 负责人集合 {{ effectiveGovernance?.ownerSetVersion }}</p>
+      <ContentDraftStatus v-if="localDraft.ready.value" :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="draftLabels" :disabled="busy || disabled" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
       <label for="project-edit-name">项目名称（必填，1–64个Unicode码点）</label>
-      <input id="project-edit-name" v-model="name" :disabled="busy || disabled || readOnly" autocomplete="off" />
+      <input id="project-edit-name" v-model="name" :disabled="busy || disabled || readOnly || !localDraft.ready.value || !!localDraft.conflict.value" autocomplete="off" />
       <p>{{ [...name].length }} / 64 码点</p>
       <label for="project-edit-summary">项目简介（可选纯文本，最多500个Unicode码点）</label>
-      <textarea id="project-edit-summary" v-model="summary" rows="4" :disabled="busy || disabled || readOnly" />
+      <textarea id="project-edit-summary" v-model="summary" rows="4" :disabled="busy || disabled || readOnly || !localDraft.ready.value || !!localDraft.conflict.value" />
       <p>{{ [...summary].length }} / 500 码点；空白简介会清除，换行保留为纯文本。</p>
       <p v-if="!valid" role="note">文本须满足Unicode码点边界，不允许坏surrogate或非文本控制字符；不截断，也不把引号／尖括号当HTML。</p>
       <label class="checkbox-label">
         <input v-model="confirmed" type="checkbox" :disabled="busy || disabled || readOnly || !valid" />确认保存已检查项目资料的精确版本，名称／简介不授予任何新权限。</label>
       <button
         class="button secondary"
-        :disabled="busy || disabled || readOnly || !confirmed || !valid"
+        :disabled="busy || disabled || readOnly || !confirmed || !valid || !localDraft.ready.value || !!localDraft.conflict.value"
       >明确保存项目资料</button>
     </form>
     <div v-if="command" class="entry-confirm">

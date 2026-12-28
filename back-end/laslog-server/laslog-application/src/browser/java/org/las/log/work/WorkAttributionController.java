@@ -1,6 +1,24 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.isPlatformRoute;
+import static org.las.log.api.BrowserRequest.key;
+import static org.las.log.api.BrowserRequest.limit;
+import static org.las.log.api.BrowserRequest.match;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.text;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserRequest.version;
+import static org.las.log.api.BrowserResponse.created;
+import static org.las.log.api.BrowserResponse.response;
+import static org.las.log.api.BrowserResponse.versioned;
+import static org.las.log.api.RequestIdFilter.requestId;
+import static org.las.log.work.WorkInterventionRequest.intervention;
+import static org.las.log.work.WorkInterventionRequest.interventionFields;
+
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -10,14 +28,20 @@ import tools.jackson.databind.JsonNode;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
+@BrowserAuthorityErrors
 @RestController
-public final class WorkAttributionController extends WorkHttp {
+public final class WorkAttributionController {
+    private final BrowserSessionAccess browserSession;
     private final WorkAttributionService service;
+    private final WorkAttributionQueries queries;
 
     public WorkAttributionController(
-            WorkAttributionService service, BrowserSessionAccess browserSession) {
-        super(browserSession);
+            WorkAttributionService service,
+            WorkAttributionQueries queries,
+            BrowserSessionAccess browserSession) {
+        this.browserSession = browserSession;
         this.service = service;
+        this.queries = queries;
     }
 
     @GetMapping("/api/v1/works/{w}/attributions")
@@ -26,8 +50,11 @@ public final class WorkAttributionController extends WorkHttp {
         queries(request, "limit", "cursor");
         return response(
                 request,
-                service.current(
-                        actor(request, auth), uuid(w), limit(request), query(request, "cursor")));
+                queries.current(
+                        browserSession.actor(request, auth),
+                        uuid(w),
+                        limit(request),
+                        request.getParameter("cursor")));
     }
 
     @GetMapping("/api/v1/works/{w}/attributions/{a}")
@@ -37,22 +64,25 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        var result = service.detailAttribution(actor(request, auth), uuid(w), uuid(a));
+        var result =
+                queries.detailAttribution(browserSession.actor(request, auth), uuid(w), uuid(a));
         return versioned(result, result.revision());
     }
 
     @GetMapping("/api/v1/works/{w}/attribution-targets")
     ResponseEntity<?> targets(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
-        queries(request, "limit", "cursor", "q");
+        queries(request, "limit", "cursor", "q", "principalId");
+        String principal = request.getParameter("principalId");
         return response(
                 request,
-                service.targets(
-                        actor(request, auth),
+                queries.targets(
+                        browserSession.actor(request, auth),
                         uuid(w),
                         limit(request),
-                        query(request, "cursor"),
-                        query(request, "q")));
+                        request.getParameter("cursor"),
+                        request.getParameter("q"),
+                        principal == null ? null : uuid(principal)));
     }
 
     @GetMapping("/api/v1/works/{w}/attribution-requests")
@@ -61,8 +91,11 @@ public final class WorkAttributionController extends WorkHttp {
         queries(request, "limit", "cursor");
         return response(
                 request,
-                service.list(
-                        actor(request, auth), uuid(w), limit(request), query(request, "cursor")));
+                queries.list(
+                        browserSession.actor(request, auth),
+                        uuid(w),
+                        limit(request),
+                        request.getParameter("cursor")));
     }
 
     @PostMapping(
@@ -77,21 +110,39 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "principalId", "type", "confirmed");
+        boolean reconsent = body != null && body.has("authorEditFor");
+        if (reconsent)
+            fields(
+                    body,
+                    interventionFields(isPlatformRoute(request)),
+                    "version",
+                    "principalId",
+                    "type",
+                    "confirmed",
+                    "authorEditFor");
+        else
+            fields(
+                    body,
+                    interventionFields(isPlatformRoute(request)),
+                    "version",
+                    "principalId",
+                    "type",
+                    "confirmed");
         return created(
                 request,
                 service.request(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkAttributionService.Invite(
                                 version(body, "version"),
                                 uuid(text(body, "principalId")),
                                 text(body, "type"),
                                 bool(body, "confirmed")),
+                        reconsent ? uuid(text(body, "authorEditFor")) : null,
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @GetMapping("/api/v1/works/{w}/attribution-requests/{r}")
@@ -101,7 +152,7 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        var result = service.detail(actor(request, auth), uuid(w), uuid(r));
+        var result = queries.detail(browserSession.actor(request, auth), uuid(w), uuid(r));
         return versioned(result, result.revision());
     }
 
@@ -115,17 +166,21 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "requestVersion", "decision", "confirmed");
+        boolean editConsent = body != null && body.has("authorEditConfirmed");
+        if (editConsent)
+            fields(body, "requestVersion", "decision", "confirmed", "authorEditConfirmed");
+        else fields(body, "requestVersion", "decision", "confirmed");
         return response(
                 request,
                 service.respond(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         uuid(r),
                         new WorkAttributionService.Response(
                                 version(body, "requestVersion"),
                                 text(body, "decision"),
-                                bool(body, "confirmed")),
+                                bool(body, "confirmed"),
+                                editConsent && bool(body, "authorEditConfirmed")),
                         match(request),
                         key(request),
                         requestId(request)));
@@ -144,11 +199,11 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "requestVersion", "confirmed");
+        fields(body, interventionFields(isPlatformRoute(request)), "requestVersion", "confirmed");
         return response(
                 request,
                 service.cancel(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         uuid(r),
                         new WorkAttributionService.Cancel(
@@ -156,7 +211,7 @@ public final class WorkAttributionController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @DeleteMapping(
@@ -172,11 +227,15 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "attributionVersion", "confirmed");
+        fields(
+                body,
+                interventionFields(isPlatformRoute(request)),
+                "attributionVersion",
+                "confirmed");
         return response(
                 request,
                 service.remove(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         uuid(a),
                         new WorkAttributionService.Remove(
@@ -184,7 +243,7 @@ public final class WorkAttributionController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @GetMapping("/api/v1/me/work-attribution-requests")
@@ -192,24 +251,24 @@ public final class WorkAttributionController extends WorkHttp {
         queries(request, "state", "limit", "cursor");
         return response(
                 request,
-                service.ownInbox(
-                        actor(request, auth),
-                        query(request, "state"),
+                queries.ownInbox(
+                        browserSession.actor(request, auth),
+                        request.getParameter("state"),
                         limit(request),
-                        query(request, "cursor")));
+                        request.getParameter("cursor")));
     }
 
     @GetMapping("/api/v1/me/work-attributions")
     ResponseEntity<?> own(HttpServletRequest request, Authentication auth) {
         queries(request, "type", "workId", "limit", "cursor");
-        String work = query(request, "workId");
+        String work = request.getParameter("workId");
         return response(
                 request,
-                service.ownAttributions(
-                        actor(request, auth),
-                        query(request, "type"),
+                queries.ownAttributions(
+                        browserSession.actor(request, auth),
+                        request.getParameter("type"),
                         work == null ? null : uuid(work),
                         limit(request),
-                        query(request, "cursor")));
+                        request.getParameter("cursor")));
     }
 }

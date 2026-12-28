@@ -17,12 +17,22 @@ test('catalog and own explanation are explicit read queries and candidate never 
   expect(inspections).toBe(1); expect(commands).toBe(0)
   await page.getByLabel('要解释的能力').selectOption('profile.self.update'); await expect(page.getByText('当前候选权限存在', { exact: true })).toHaveCount(0)
 })
-test('other principal explanation uses the checked target and draft change discards its result', async ({ page }) => {
+test('managed permission explanation uses only the selected immutable target and clears on leaving', async ({ page }) => {
   await identity(page, true); let inspections = 0
-  await page.route('**/api/v1/admin/authorization/explain', route => { inspections++; expect(route.request().postDataJSON()).toEqual({ capability: 'profile.self.read', resourceType: 'SELF', resourceId: null, principalId: id }); return route.fulfill({ json: { data: candidateFixture() } }) })
-  await page.goto('/admin/operations'); await page.getByRole('button', { name: '检查共享能力目录' }).click(); await page.getByRole('checkbox', { name: '解释一个已知 LAS LOG 主体的权限' }).check()
-  await expect(page.getByRole('button', { name: '明确查询目标权限解释' })).toBeDisabled(); await page.getByLabel('解释目标的 LAS LOG 主体引用').fill(id); await page.getByRole('button', { name: '明确查询目标权限解释' }).click(); await expect(page.getByText('当前候选权限存在', { exact: true })).toBeVisible(); expect(inspections).toBe(1)
-  await page.getByLabel('解释目标的 LAS LOG 主体引用').fill('dd254809-8807-48df-b3be-8b849d233bc2'); await expect(page.getByText('当前候选权限存在', { exact: true })).toHaveCount(0); expect(inspections).toBe(1)
+  const target = 'dd254809-8807-48df-b3be-8b849d233bc2'
+  await page.route(`**/api/v1/admin/people/${target}`, route => route.fulfill({ json: { data: { person: { principalId: target, handle: 'landmark', displayName: 'Landmark', relationship: 'MEMBER', administrator: false, hasAvatar: false, suspended: false, initializationState: 'READY' }, platformAppointment: false } } }))
+  await page.route('**/api/v1/admin/visitor-assignments?*', route => route.fulfill({ json: { data: { items: [], nextCursor: null } } }))
+  await page.route('**/api/v1/admin/authorization/explain', route => { inspections++; expect(route.request().postDataJSON()).toEqual({ capability: 'profile.self.read', resourceType: 'SELF', resourceId: null, principalId: target }); return route.fulfill({ json: { data: { ...candidateFixture(), scopeId: target } } }) })
+  await page.goto(`/admin/members/${target}?tab=permissions`)
+  await page.getByRole('button', { name: '权限诊断' }).click()
+  await page.getByRole('button', { name: '检查共享能力目录' }).click()
+  await expect(page.getByText(/解释对象：Landmark/)).toBeVisible()
+  expect(inspections).toBe(0)
+  await page.getByRole('button', { name: '明确查询目标权限解释' }).click()
+  await expect(page.getByText('当前候选权限存在', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '基本信息' }).click()
+  await expect(page.getByText('当前候选权限存在', { exact: true })).toHaveCount(0)
+  expect(inspections).toBe(1)
 })
 test('dependency failure or an explanation from a different catalog cannot appear as confirmed permission or retry', async ({ page }) => {
   await identity(page); let inspections = 0

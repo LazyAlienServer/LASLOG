@@ -176,6 +176,484 @@ class ProjectGovernanceBffIntegrationTest {
     }
 
     @Test
+    void taskRoutesRequireLiveMembershipAndCheckExactEtagsCsrfAndNumberedPages() throws Exception {
+        mvc.perform(get(base() + "/progress").session(owner.session))
+                .andExpect(status().isNotFound());
+        jdbc.sql(
+                        "UPDATE laslog.projects SET project_type='ENGINEERING',business_status='IN_PROGRESS' WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        join(recipientId);
+        mvc.perform(get(base() + "/progress/authority").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.data.canReadTasks").value(true))
+                .andExpect(jsonPath("$.data.canCreateTask").value(true))
+                .andExpect(jsonPath("$.data.canManageStages").value(false));
+        String collection = base() + "/tasks";
+        var progress =
+                mvc.perform(get(base() + "/progress").session(recipient.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.stages[0].title").value("立项"))
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        String create = "{\"title\":\"Wire task\",\"priority\":\"HIGH\",\"confirmed\":true}";
+        mvc.perform(
+                        post(collection)
+                                .session(recipient.session)
+                                .header("Origin", "https://log.example")
+                                .header("If-Match", progress)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType("application/json")
+                                .content(create))
+                .andExpect(status().isForbidden());
+        mvc.perform(command(recipient, collection, create, UUID.randomUUID().toString(), null))
+                .andExpect(status().isPreconditionRequired());
+        String key = UUID.randomUUID().toString();
+        var receipt =
+                data(
+                        mvc.perform(command(recipient, collection, create, key, progress))
+                                .andExpect(status().isOk())
+                                .andExpect(
+                                        jsonPath("$.data.notificationStatus").value("NOT_REQUIRED"))
+                                .andReturn());
+        String task = collection + "/" + receipt.path("targetId").stringValue();
+        mvc.perform(
+                        get("/api/v1/me/project-operations/by-key")
+                                .session(recipient.session)
+                                .header("Idempotency-Key", key))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.operationId")
+                                .value(receipt.path("operationId").stringValue()))
+                .andExpect(jsonPath("$.data.notificationStatus").value("NOT_REQUIRED"));
+        mvc.perform(get(task).session(stranger.session)).andExpect(status().isNotFound());
+        mvc.perform(get(collection).session(stranger.session)).andExpect(status().isNotFound());
+        mvc.perform(get(task + "/authority").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.data.isCreator").value(true))
+                .andExpect(jsonPath("$.data.canComplete").value(false));
+        mvc.perform(get(task + "/authority").session(stranger.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(task + "/assignment-candidates?limit=1").session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].handle").isString())
+                .andExpect(jsonPath("$.data.nextCursor").isString());
+        mvc.perform(get(task + "/assignment-candidates").session(recipient.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(task + "/authority/dependencies?direction=NEXT").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get(task + "/authority/dependencies?direction=NEXT").session(stranger.session))
+                .andExpect(status().isNotFound());
+        String review =
+                collection + "?completion=OUTSTANDING&assignment=UNASSIGNED&grouping=UNGROUPED";
+        mvc.perform(get(review).session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1));
+        mvc.perform(get(review).session(stranger.session)).andExpect(status().isNotFound());
+        mvc.perform(get(collection + "?completion=COMPLETED").session(recipient.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(review + "&assignment=UNASSIGNED").session(recipient.session))
+                .andExpect(status().isBadRequest());
+        String initial =
+                mvc.perform(get(task).session(recipient.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.state").value("TODO"))
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        mvc.perform(
+                        command(
+                                recipient,
+                                task + "/state",
+                                "{\"confirmed\":true,\"state\":\"BLOCKED\"}",
+                                UUID.randomUUID().toString(),
+                                initial))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        command(
+                                recipient,
+                                task + "/claim",
+                                "{\"confirmed\":true}",
+                                UUID.randomUUID().toString(),
+                                initial))
+                .andExpect(status().isOk());
+        mvc.perform(
+                        command(
+                                recipient,
+                                task + "/state",
+                                "{\"confirmed\":true,\"state\":\"BLOCKED\"}",
+                                UUID.randomUUID().toString(),
+                                initial))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+        mvc.perform(
+                        get("/api/v1/me/tasks?page=1&limit=1&relation=CREATED&due=NO_DEADLINE&projectId="
+                                        + project)
+                                .session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].title").value("Wire task"))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+        mvc.perform(get(collection + "?due=NO_DEADLINE").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].actions.canComplete").value(true));
+        mvc.perform(get(review).session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get(collection + "?grouping=UNGROUPED").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1));
+        mvc.perform(get(collection + "?page=2&limit=1").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get(collection + "?page=1&cursor=unexpected").session(recipient.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(collection + "/graph").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.graph.nodes[0].title").value("Wire task"))
+                .andExpect(jsonPath("$.data.graph.nodes[0].state").value("TODO"))
+                .andExpect(jsonPath("$.data.graph.nodes[0].description").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.graph.edges").isEmpty());
+        mvc.perform(get(collection + "/graph").session(stranger.session))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.data").doesNotHaveJsonPath());
+        mvc.perform(get(collection + "/graph?neighbors=true").session(recipient.session))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void collaborationRosterKeepsIndependentRoleTaskAndCreditBoundaries() throws Exception {
+        jdbc.sql(
+                        "UPDATE laslog.projects SET visibility='MEMBER_VISIBLE',project_type='ENGINEERING',business_status='IN_PROGRESS' WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        join(recipientId);
+        UUID assigned = rosterTask("Outstanding", null);
+        UUID completed = rosterTask("Actually completed", recipientId);
+        UUID completedByOwner = rosterTask("Completed by owner", ownerId);
+        for (UUID task : java.util.List.of(assigned, completed, completedByOwner))
+            jdbc.sql(
+                            """
+                            INSERT INTO laslog.project_task_assignments
+                            SELECT project_id,:t,membership_id FROM laslog.project_memberships
+                            WHERE project_id=:p AND principal_id=:u AND ended_at IS NULL
+                            """)
+                    .param("t", task)
+                    .param("p", project)
+                    .param("u", recipientId)
+                    .update();
+        rosterWork(project, "PUBLISHED", "AUTHOR", "ACCEPTED");
+        rosterWork(project, "PUBLISHED", "CONTRIBUTOR", "ACCEPTED");
+        rosterWork(project, "PUBLISHED", "AUTHOR", "PENDING");
+        rosterWork(project, "DRAFT", "AUTHOR", "ACCEPTED");
+        rosterWork(project, "PUBLISHED", null, null);
+        rosterWork(foreign, "PUBLISHED", "AUTHOR", "ACCEPTED");
+
+        String roster = base() + "/collaboration-roster";
+        var first =
+                data(
+                        mvc.perform(get(roster + "?limit=1").session(recipient.session))
+                                .andExpect(status().isOk())
+                                .andExpect(header().string("Cache-Control", "no-store"))
+                                .andExpect(jsonPath("$.data.counts.total").value(2))
+                                .andExpect(jsonPath("$.data.items[0].role").value("OWNER"))
+                                .andReturn());
+        String next = first.path("nextCursor").stringValue();
+        assertThat(next).isNotBlank();
+        mvc.perform(
+                        get(roster)
+                                .param("limit", "1")
+                                .param("cursor", next)
+                                .session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.counts.total").value(2))
+                .andExpect(jsonPath("$.data.items[0].principalId").value(recipientId.toString()))
+                .andExpect(jsonPath("$.data.items[0].assignedTasks").value(1))
+                .andExpect(jsonPath("$.data.items[0].completedTasks").value(1))
+                .andExpect(jsonPath("$.data.items[0].creditedWorks").value(2));
+        mvc.perform(
+                        get(roster)
+                                .param("limit", "1")
+                                .param("role", "MEMBER")
+                                .param("cursor", next)
+                                .session(recipient.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(base() + "/members").session(recipient.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(roster).param("role", "MEMBER").session(stranger.session))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.items[0].assignedTasks")
+                                .value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(
+                        jsonPath("$.data.items[0].completedTasks")
+                                .value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.items[0].creditedWorks").value(2));
+        String tasks = base() + "/tasks";
+        mvc.perform(get(tasks).param("assignee", recipientId.toString()).session(stranger.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(tasks).param("assignee", recipientId.toString()).session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].taskId").value(assigned.toString()));
+        mvc.perform(
+                        get(tasks)
+                                .param("completedBy", recipientId.toString())
+                                .session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].taskId").value(completed.toString()));
+        jdbc.sql(
+                        "UPDATE laslog.project_tasks SET state='IN_PROGRESS',completed_at=NULL,completed_by=NULL WHERE project_id=:p AND task_id=:t")
+                .param("p", project)
+                .param("t", completed)
+                .update();
+        mvc.perform(get(roster).param("role", "MEMBER").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].assignedTasks").value(2))
+                .andExpect(jsonPath("$.data.items[0].completedTasks").value(0));
+        mvc.perform(
+                        get(tasks)
+                                .param("completedBy", recipientId.toString())
+                                .session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+        var visitor = login();
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:u")
+                .param("u", member(visitor))
+                .update();
+        mvc.perform(get(roster).session(visitor.session)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void exactInvitationQualificationExcludesMembersAndPendingWithoutIssuing() throws Exception {
+        UUID available = member(login());
+        String targets = base() + "/member-targets";
+        mvc.perform(
+                        get(targets)
+                                .param("principals", recipientId + "," + available + "," + ownerId)
+                                .session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2));
+        mvc.perform(
+                        get(targets)
+                                .param("principals", available.toString())
+                                .session(stranger.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        get(targets)
+                                .param("principals", available.toString())
+                                .param("q", "@")
+                                .session(owner.session))
+                .andExpect(status().isBadRequest());
+        issue("single-after-qualification-" + UUID.randomUUID());
+        mvc.perform(
+                        get(targets)
+                                .param("principals", recipientId + "," + available + "," + ownerId)
+                                .session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].principalId").value(available.toString()))
+                .andExpect(jsonPath("$.data.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void privateInviteeBriefClosesOnTerminalStateWithoutGrantingProjectRead() throws Exception {
+        jdbc.sql(
+                        "UPDATE laslog.projects SET name='Invitee safe name',summary='Hand-entered project summary',visibility='PROJECT_PRIVATE',project_type='ENGINEERING',business_status='PREPARING' WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        String id = issue("safe-brief-" + UUID.randomUUID()).path("targetId").stringValue();
+        String inspect = "/api/v1/me/project-invitations/" + id;
+        String brief = inspect + "/brief";
+        var data =
+                data(
+                        mvc.perform(get(brief).session(recipient.session))
+                                .andExpect(status().isOk())
+                                .andExpect(header().string("Cache-Control", "no-store"))
+                                .andExpect(header().doesNotExist("ETag"))
+                                .andExpect(jsonPath("$.data.name").value("Invitee safe name"))
+                                .andExpect(
+                                        jsonPath("$.data.summary")
+                                                .value("Hand-entered project summary"))
+                                .andExpect(jsonPath("$.data.memberCount").value(1))
+                                .andReturn());
+        fields(
+                data,
+                "invitationId",
+                "projectId",
+                "invitationRevision",
+                "issuedAt",
+                "expiresAt",
+                "name",
+                "projectType",
+                "businessStatus",
+                "summary",
+                "memberCount",
+                "owners",
+                "moreOwners",
+                "inviter",
+                "coverId");
+        assertThat(data.path("coverId").isNull()).isTrue();
+        fields(data.path("owners").get(0), "displayName", "handle");
+        fields(data.path("inviter"), "displayName", "handle");
+        mvc.perform(get(brief).session(stranger.session)).andExpect(status().isNotFound());
+        mvc.perform(get(brief).session(owner.session)).andExpect(status().isNotFound());
+        mvc.perform(get(base() + "/collaboration-roster").session(recipient.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        command(
+                                recipient,
+                                inspect + "/response",
+                                "{\"response\":\"DECLINE\",\"expectedInvitationVersion\":\"0\",\"confirmed\":true}",
+                                UUID.randomUUID().toString(),
+                                null))
+                .andExpect(status().isOk());
+        mvc.perform(get(brief).session(recipient.session)).andExpect(status().isNotFound());
+        mvc.perform(get(inspect).session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("DECLINED"))
+                .andExpect(jsonPath("$.data.summary").doesNotExist());
+        var expired = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.project_member_invitations
+                        VALUES (:i,:p,:target,:issuer,now()-interval '8 days',now()-interval '1 day','PENDING',0,NULL)
+                        """)
+                .param("i", expired)
+                .param("p", project)
+                .param("target", recipientId)
+                .param("issuer", ownerId)
+                .update();
+        mvc.perform(
+                        get("/api/v1/me/project-invitations/" + expired + "/brief")
+                                .session(recipient.session))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void dailyAuditOnlyIncludesApprovedTaskAndStageActionsWithoutReasons() throws Exception {
+        join(recipientId);
+        UUID term = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_administrator_assignments(assignment_id,project_id,principal_id,created_at) VALUES(:a,:p,:u,now())")
+                .param("a", term)
+                .param("p", project)
+                .param("u", recipientId)
+                .update();
+        for (String action :
+                java.util.List.of(
+                        "PROJECT_TASK_EDITED", "PROJECT_PROGRESS_STAGE_EDITED",
+                        "PROJECT_TASK_FUTURE_PROTECTED", "PROJECT_ADMINISTRATOR_REVOKED",
+                        "PROJECT_VISIBILITY_CHANGED", "PROJECT_PROFILE_CHANGED"))
+            jdbc.sql(
+                            """
+                            INSERT INTO laslog.project_changes
+                            VALUES(uuidv7(),:p,:u,:a,uuidv7(),'Private operator reason',now(),now()+interval '1 day')
+                            """)
+                    .param("p", project)
+                    .param("u", ownerId)
+                    .param("a", action)
+                    .update();
+        var daily =
+                data(
+                        mvc.perform(get(base() + "/audit").session(recipient.session))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        assertThat(daily.path("items").size()).isEqualTo(2);
+        assertThat(daily.toString())
+                .contains("PROJECT_TASK_EDITED", "PROJECT_PROGRESS_STAGE_EDITED")
+                .doesNotContain(
+                        "Private operator reason",
+                        "PROJECT_TASK_FUTURE_PROTECTED",
+                        "PROJECT_ADMINISTRATOR_REVOKED",
+                        "PROJECT_VISIBILITY_CHANGED",
+                        "PROJECT_PROFILE_CHANGED");
+        var owners =
+                data(
+                        mvc.perform(get(base() + "/audit").session(owner.session))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        assertThat(owners.toString())
+                .contains("Private operator reason", "PROJECT_VISIBILITY_CHANGED");
+        jdbc.sql(
+                        "UPDATE laslog.project_administrator_assignments SET ended_at=now(),revision=revision+1 WHERE assignment_id=:a")
+                .param("a", term)
+                .update();
+        mvc.perform(get(base() + "/audit").session(recipient.session))
+                .andExpect(status().isNotFound());
+    }
+
+    private UUID rosterTask(String title, UUID completedBy) {
+        var task = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.project_tasks
+                            (project_id,task_id,creator_id,title,priority,state,completed_at,completed_by,created_at,updated_at)
+                        VALUES(:p,:t,:creator,:title,1,CASE WHEN :done THEN 'COMPLETED' ELSE 'TODO' END,
+                               CASE WHEN :done THEN now() END,:completer,now(),now())
+                        """)
+                .param("p", project)
+                .param("t", task)
+                .param("creator", ownerId)
+                .param("title", title)
+                .param("done", completedBy != null)
+                .param("completer", completedBy, java.sql.Types.OTHER)
+                .update();
+        return task;
+    }
+
+    private void rosterWork(UUID scope, String state, String type, String requestState) {
+        var work = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.works
+                            (work_id,owner_type,project_id,created_by_principal_id,title,state,ever_published,created_at,updated_at)
+                        VALUES(:w,'PROJECT',:p,:u,'Roster fixture work',:state,:published,now(),now())
+                        """)
+                .param("w", work)
+                .param("p", scope)
+                .param("u", recipientId)
+                .param("state", state)
+                .param("published", state.equals("PUBLISHED"))
+                .update();
+        if (type == null) return;
+        UUID request = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.work_attribution_requests
+                            (request_id,work_id,principal_id,type,created_at,expires_at,state,initiator_id,ended_at)
+                        VALUES(:r,:w,:u,:type,now(),now()+interval '2592000 seconds',:state,:inviter,
+                               CASE WHEN :state='ACCEPTED' THEN now() END)
+                        """)
+                .param("r", request)
+                .param("w", work)
+                .param("u", recipientId)
+                .param("type", type)
+                .param("state", requestState)
+                .param("inviter", ownerId)
+                .update();
+        if (requestState.equals("ACCEPTED"))
+            jdbc.sql(
+                            """
+                            INSERT INTO laslog.work_attributions
+                                (attribution_id,work_id,principal_id,type,position,accepted_at,accepted_request_id)
+                            VALUES(uuidv7(),:w,:u,:type,0,now(),:r)
+                            """)
+                    .param("w", work)
+                    .param("u", recipientId)
+                    .param("type", type)
+                    .param("r", request)
+                    .update();
+    }
+
+    @Test
     void invitationRecipientIsLocalPrincipalAndNeitherDtoLeaksGovernanceVersions()
             throws Exception {
         var issued = issue("issue-" + UUID.randomUUID());
@@ -343,7 +821,7 @@ class ProjectGovernanceBffIntegrationTest {
     }
 
     @Test
-    void ownerApprovalRequiresThisLoginPasswordAndDelegatedAdministratorCannotEscalate()
+    void ownerApprovalRequiresThisLoginPasswordAndProjectAdministratorCannotEscalate()
             throws Exception {
         join(recipientId);
         String id =
@@ -383,28 +861,11 @@ class ProjectGovernanceBffIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.outcome").value("APPROVED"));
         mvc.perform(get(base() + "/owners").session(recipient.session)).andExpect(status().isOk());
-        // Fresh aggregate: this target is now delegated administrator, never an owner.
+        // Fresh aggregate: this target is a project administrator, never an owner.
         project = createProject(ownerId);
         join(recipientId);
         UUID target = member(login());
         join(target);
-        var definition =
-                mvc.perform(get(base() + "/administrator-role").session(owner.session))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        mvc.perform(
-                        put(base() + "/administrator-role")
-                                .session(owner.session)
-                                .header("Origin", "https://log.example")
-                                .header("X-CSRF-TOKEN", proof(owner.session))
-                                .header("Idempotency-Key", UUID.randomUUID().toString())
-                                .header("If-Match", definition.getResponse().getHeader("ETag"))
-                                .contentType("application/json")
-                                .content(
-                                        "{\"capabilities\":[\"project.role_assignment.manage\"],"
-                                                + guard()
-                                                + "}"))
-                .andExpect(status().isOk());
         mvc.perform(
                         command(
                                 owner,
@@ -417,57 +878,69 @@ class ProjectGovernanceBffIntegrationTest {
                                 UUID.randomUUID().toString(),
                                 etag()))
                 .andExpect(status().isOk());
-        String role =
-                data(mvc.perform(
-                                        command(
-                                                owner,
-                                                base() + "/roles",
-                                                "{\"name\":\"Technical role\",\"administratorAssignable\":true,\"capabilities\":[],"
-                                                        + guard()
-                                                        + "}",
-                                                UUID.randomUUID().toString(),
-                                                etag()))
-                                .andExpect(status().isOk())
-                                .andReturn())
-                        .path("targetId")
-                        .stringValue();
         mvc.perform(
                         command(
                                 recipient,
-                                base() + "/roles",
-                                "{\"name\":\"Escalation\",\"administratorAssignable\":true,\"capabilities\":[],"
+                                base() + "/administrator-assignments",
+                                "{\"principalId\":\""
+                                        + target
+                                        + "\",\"expiresAt\":null,"
                                         + guard()
                                         + "}",
                                 UUID.randomUUID().toString(),
                                 etag()))
                 .andExpect(status().isNotFound());
+        mvc.perform(get(base() + "/members").session(recipient.session)).andExpect(status().isOk());
+        mvc.perform(get(base() + "/administrator-role").session(owner.session))
+                .andExpect(status().isForbidden());
         mvc.perform(
-                        command(
-                                recipient,
-                                base() + "/role-assignments",
-                                assignment(target, role),
-                                UUID.randomUUID().toString(),
-                                etag()))
-                .andExpect(status().isOk());
-        mvc.perform(
-                        command(
-                                recipient,
-                                base() + "/role-assignments",
-                                assignment(recipientId, role),
-                                UUID.randomUUID().toString(),
-                                etag()))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/projects/" + foreign + "/roles").session(recipient.session))
+                        get("/api/v1/projects/" + foreign + "/administrator-assignments")
+                                .session(recipient.session))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void projectRoleStatementFailureReturnsUnavailableWithoutConsumingTheKey() throws Exception {
-        String path = base() + "/roles";
+    void retainedOrdinaryRoleReceiptRemainsAvailableToItsActorOnly() throws Exception {
+        UUID operation = UUID.randomUUID();
+        UUID historicalRole = UUID.randomUUID();
+        String operationKey = "retired-role-" + UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.project_operations(operation_id,actor_id,project_id,target_id,
+                            action,outcome,management_version,owner_set_version,accepted_at,retain_until)
+                        VALUES(:operation,:actor,:project,:role,'PROJECT_ROLE_CREATED','SUCCEEDED',1,0,now(),now()+interval '2 years')
+                        """)
+                .param("operation", operation)
+                .param("actor", ownerId)
+                .param("project", project)
+                .param("role", historicalRole)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.project_operation_keys(actor_id,idempotency_key,operation_id,fingerprint,created_at,expires_at)
+                        VALUES(:actor,:key,:operation,repeat('a',64),now(),now()+interval '1 day')
+                        """)
+                .param("actor", ownerId)
+                .param("key", operationKey)
+                .param("operation", operation)
+                .update();
+        String lookup = "/api/v1/me/project-operations/by-key";
+        mvc.perform(get(lookup).session(owner.session).header("Idempotency-Key", operationKey))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.operationId").value(operation.toString()))
+                .andExpect(jsonPath("$.data.action").value("PROJECT_ROLE_CREATED"))
+                .andExpect(jsonPath("$.data.repeated").value(true));
+        mvc.perform(get(lookup).session(recipient.session).header("Idempotency-Key", operationKey))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void administratorAppointmentStatementFailureReturnsUnavailableWithoutConsumingTheKey()
+            throws Exception {
+        join(recipientId);
+        String path = base() + "/administrator-assignments";
         String body =
-                "{\"name\":\"Atomic work role\",\"administratorAssignable\":true,\"capabilities\":[\"project.work.edit\"],"
-                        + guard()
-                        + "}";
+                "{\"principalId\":\"" + recipientId + "\",\"expiresAt\":null," + guard() + "}";
         String key = "role-write-" + UUID.randomUUID();
         String version = etag();
         String fault = "role_intent_" + UUID.randomUUID().toString().replace("-", "");
@@ -644,7 +1117,6 @@ class ProjectGovernanceBffIntegrationTest {
         for (String key :
                 List.of(
                         "project.owner.manage",
-                        "project.role_definition.manage",
                         "project.administrator.manage",
                         "project.lifecycle.archive")) {
             candidate(explain(owner, key, project), "PROJECT_OWNER", "SCOPED_ASSIGNMENT");
@@ -679,27 +1151,60 @@ class ProjectGovernanceBffIntegrationTest {
     }
 
     @Test
+    void ownerAndInterventionImpactsStaySeparateAndCannotAuthorizeAStaleArchive() throws Exception {
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.platform_administrators(principal_id,active,established_at)
+                VALUES(:p,true,now())
+                """)
+                .param("p", recipientId)
+                .update();
+        var intervention = "/api/v1/platform/projects/" + project + "/interventions";
+        mvc.perform(get(base() + "/archive-impact").session(stranger.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(base() + "/deletion-impact").session(recipient.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(base() + "/deletion-impact").session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("PROJECT_DELETE"))
+                .andExpect(jsonPath("$.data.effects[3].kind").value("UNKNOWN"));
+        mvc.perform(get(intervention + "/deletion-impact").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("PROJECT_DELETE_INTERVENTION"));
+        mvc.perform(get(intervention + "/archive-impact").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("PROJECT_ARCHIVE_INTERVENTION"));
+        mvc.perform(get(base() + "/archive-impact").session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.effects[1].kind").value("PRESERVED"));
+
+        String original = etag(), payload = "{" + guard() + "}";
+        mvc.perform(
+                        command(
+                                owner,
+                                base() + "/archive",
+                                payload,
+                                UUID.randomUUID().toString(),
+                                original))
+                .andExpect(status().isOk());
+        mvc.perform(get(base() + "/archive-impact").session(owner.session))
+                .andExpect(status().isConflict());
+        mvc.perform(
+                        command(
+                                owner,
+                                base() + "/archive",
+                                payload,
+                                UUID.randomUUID().toString(),
+                                original))
+                .andExpect(status().isPreconditionFailed());
+    }
+
+    @Test
     void
-            finiteDelegatedCandidateHasResourceScopeDependenciesAndRevocationInvalidatesTheNextRealCommand()
+            finiteAppointmentCandidateHasResourceScopeDependenciesAndRevocationInvalidatesTheNextRealCommand()
                     throws Exception {
         join(recipientId);
-        var definition =
-                mvc.perform(get(base() + "/administrator-role").session(owner.session))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        mvc.perform(
-                        put(base() + "/administrator-role")
-                                .session(owner.session)
-                                .header("Origin", "https://log.example")
-                                .header("X-CSRF-TOKEN", proof(owner.session))
-                                .header("Idempotency-Key", UUID.randomUUID().toString())
-                                .header("If-Match", definition.getResponse().getHeader("ETag"))
-                                .contentType("application/json")
-                                .content(
-                                        "{\"capabilities\":[\"project.member.manage\",\"project.role_assignment.manage\"],"
-                                                + guard()
-                                                + "}"))
-                .andExpect(status().isOk());
         Instant deadline =
                 Instant.now().plusSeconds(30).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         String appointment =
@@ -720,8 +1225,7 @@ class ProjectGovernanceBffIntegrationTest {
                                 .andReturn())
                         .path("targetId")
                         .stringValue();
-        for (String capability :
-                List.of("project.member.manage", "project.role_assignment.manage")) {
+        for (String capability : List.of("project.member.manage", "project.profile.update")) {
             var inspection = explain(recipient, capability, project);
             candidate(inspection, "PROJECT_ADMIN", "SCOPED_ASSIGNMENT");
             assertThat(Instant.parse(inspection.path("recheckAt").stringValue()))
@@ -760,7 +1264,7 @@ class ProjectGovernanceBffIntegrationTest {
                                 .contentType("application/json")
                                 .content("{" + guard() + "}"))
                 .andExpect(status().isOk());
-        for (String capability : List.of("project.member.manage", "project.role_assignment.manage"))
+        for (String capability : List.of("project.member.manage", "project.profile.update"))
             assertThat(explain(recipient, capability, project).path("decision").stringValue())
                     .isEqualTo("DENIED");
         mvc.perform(get(base() + "/members").session(recipient.session))
@@ -774,7 +1278,7 @@ class ProjectGovernanceBffIntegrationTest {
                                 staleMatch))
                 .andExpect(status().isNotFound());
         assertThat(
-                        explain(recipient, "project.role_assignment.manage", foreign)
+                        explain(recipient, "project.profile.update", foreign)
                                 .path("decision")
                                 .stringValue())
                 .isEqualTo("DENIED");
@@ -833,16 +1337,6 @@ class ProjectGovernanceBffIntegrationTest {
                                         "\"v0\""))
                         .andExpect(status().isOk())
                         .andReturn());
-    }
-
-    private String assignment(UUID principal, String role) throws Exception {
-        return "{\"principalId\":\""
-                + principal
-                + "\",\"roleId\":\""
-                + role
-                + "\",\"expiresAt\":null,"
-                + guard()
-                + "}";
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder command(

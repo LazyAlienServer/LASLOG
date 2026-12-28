@@ -1,14 +1,18 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.session.*;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.project.ProjectAuthority.InterventionContext;
+import org.las.log.work.WorkCommands.Receipt;
 
 /** Browser governance remains reversible only until the locally committed execution claim. */
 public final class WorkDeletionService {
@@ -27,21 +31,23 @@ public final class WorkDeletionService {
             String state,
             String revision) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final ProjectAuthority projects;
     private final WorkMapper works;
     private final WorkDeletionMapper deletions;
     private final WorkCommands commands;
+    private final ContentCommandAudit commandAudit;
     private final PasswordEvidenceCustody passwords;
 
     public WorkDeletionService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             ProjectAuthority projects,
             WorkMapper works,
             WorkDeletionMapper deletions,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             PasswordEvidenceCustody passwords) {
         this.access = access;
         this.authority = authority;
@@ -49,6 +55,7 @@ public final class WorkDeletionService {
         this.works = works;
         this.deletions = deletions;
         this.commands = commands;
+        this.commandAudit = commandAudit;
         this.passwords = passwords;
     }
 
@@ -60,7 +67,7 @@ public final class WorkDeletionService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_DRAFT_DELETED",
@@ -76,7 +83,7 @@ public final class WorkDeletionService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_DELETION_REQUESTED",
@@ -93,7 +100,7 @@ public final class WorkDeletionService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_DELETION_CANCELLED",
@@ -109,7 +116,7 @@ public final class WorkDeletionService {
             String match,
             String key,
             String request) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_DELETION_HELD",
@@ -320,7 +327,7 @@ public final class WorkDeletionService {
         if (body == null) invalid();
         confirmed(body.confirmed());
         validKey(key);
-        String reason = org.las.log.server.ServerText.text(body.reason(), 512, true, false);
+        String reason = InputText.text(body.reason(), 512, true, false);
         String fingerprint =
                 hash(
                         "DELETION_HOLD",
@@ -337,7 +344,8 @@ public final class WorkDeletionService {
                 c -> {
                     var prior = commands.replay(c, key, fingerprint);
                     if (prior != null) return prior;
-                    if (!WorkAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     var before = works.find(work);
                     if (before == null) missing();
                     if (before.projectId() != null)
@@ -368,7 +376,7 @@ public final class WorkDeletionService {
     }
 
     private WorkMapper.Row owner(
-            WorkAccess.Context c, UUID work, String key, InterventionContext intervention) {
+            ContentAccess.Context c, UUID work, String key, InterventionContext intervention) {
         var before = works.find(work);
         if (before == null) missing();
         if (before.projectId() != null) {
@@ -376,7 +384,8 @@ public final class WorkDeletionService {
                     projects.requireWorkCapability(
                             c.caller(), before.projectId(), "project." + key, false, intervention);
             projects.recheckWorkCapability(c.caller(), proof);
-        } else if (intervention != null) WorkAuthority.intervention(c.caller(), intervention);
+        } else if (intervention != null)
+            ProjectAuthority.requireIntervention(c.caller(), intervention);
         else if (!c.caller().member() || !c.caller().id().equals(before.ownerPrincipalId()))
             missing();
         var row = works.lock(work);
@@ -392,7 +401,7 @@ public final class WorkDeletionService {
             WorkMapper.Row work,
             String match) {
         if (row == null || !row.requestId().equals(id)) missing();
-        WorkCommands.version(row.revision(), requestVersion, match);
+        ContentCommandChecks.version(row.revision(), requestVersion, match);
         if (work.version() != version) throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
     }
 

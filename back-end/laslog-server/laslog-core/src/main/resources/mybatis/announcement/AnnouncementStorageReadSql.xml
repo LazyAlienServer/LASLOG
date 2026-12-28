@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.announcement.AnnouncementStorageReadSql">
+  <!-- Project drafts require the same direct, current project manager relationship as owner reads. -->
+  <sql id="inventory">
+    SELECT 'ANNOUNCEMENT' AS kind,a.announcement_id AS id,CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END AS title,a.project_id,
+           manager.authority_until AS authority_until,c.file_id,c.size,
+           f.media_type IN ('image/jpeg','image/png','image/webp','image/gif') AS image
+    FROM laslog.announcements a
+    LEFT JOIN projects j USING(project_id)
+    LEFT JOIN servers s USING(server_id)
+    LEFT JOIN laslog.announcement_drafts d USING(announcement_id)
+    LEFT JOIN laslog.announcement_revisions r ON r.revision_id=a.current_revision AND r.announcement_id=a.announcement_id
+    LEFT JOIN LATERAL (
+      SELECT true AS present,CASE WHEN NOT relation.is_owner THEN administrator.expires_at END AS authority_until
+      FROM (VALUES (1)) anchor(row)
+      <include refid="org.las.log.project.CurrentProjectSql.fixedManagementJoins">
+        <property name="project" value="j"/>
+      </include>
+      WHERE <include refid="org.las.log.project.CurrentProjectSql.directManager"/>
+    ) manager ON a.state='DRAFT'
+    LEFT JOIN laslog.content_files c ON c.owner_kind='ANNOUNCEMENT' AND c.owner_id=a.announcement_id AND c.state='ACTIVE'
+      AND CASE WHEN a.current_revision IS NULL THEN EXISTS (
+        SELECT FROM laslog.announcement_draft_files draft
+        WHERE draft.announcement_id=a.announcement_id AND draft.file_id=c.file_id)
+      ELSE EXISTS (SELECT FROM laslog.announcement_revision_files rev
+        WHERE rev.announcement_id=a.announcement_id AND rev.revision_id=a.current_revision AND rev.file_id=c.file_id) END
+    LEFT JOIN laslog.announcement_files f ON f.announcement_id=a.announcement_id AND f.file_id=c.file_id
+    WHERE a.state&lt;&gt;'WITHDRAWN' AND (a.project_id IS NULL OR j.project_id IS NOT NULL)
+      AND (a.server_id IS NULL OR s.server_id IS NOT NULL)
+      AND (a.state&lt;&gt;'DRAFT' OR a.project_id IS NULL OR manager.present)
+      AND CASE WHEN a.current_revision IS NULL THEN a.state='DRAFT' AND d.title IS NOT NULL ELSE r.title IS NOT NULL END
+      AND (c.file_id IS NULL OR f.file_id IS NOT NULL)
+      <if test="projectId != null">AND a.project_id=#{projectId}</if>
+      <if test="exact != null and kind == 'PROJECT'">AND a.project_id=#{exact}</if>
+      <if test="exact != null and kind == 'ANNOUNCEMENT'">AND a.announcement_id=#{exact}</if>
+      <if test="search != null and kind != 'PROJECT'">AND strpos(lower(CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END),lower(#{search})) &gt; 0</if>
+  </sql>
+  <sql id="originalMedia">SELECT file_id,media_type AS media_type FROM laslog.announcement_files</sql>
+</mapper>

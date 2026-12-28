@@ -4,13 +4,15 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.text.SearchTerms;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,14 +22,38 @@ public final class ServerRulesAcceptanceService {
 
     public record Available(boolean qualificationOwnerAvailable, List<Item> items) {}
 
+    public record SearchHit(UUID serverId, String name, String summary, int rank) {}
+
+    public record SearchAvailable(boolean qualificationOwnerAvailable, List<SearchHit> items) {}
+
     public record Acceptance(
             UUID serverId, UUID rulesId, String rulesVersion, Instant acceptedAt) {}
+
+    public record Preview(
+            UUID serverId,
+            String name,
+            String summary,
+            String state,
+            String intake,
+            String revision,
+            String rulesVersion,
+            String rules,
+            List<ServerLink> links) {}
+
+    public record Presentation(
+            UUID serverId,
+            String name,
+            String summary,
+            String intake,
+            List<ServerLink> links,
+            String connectionAddress,
+            List<ServerPresentation.Field> displayFields) {}
 
     private final ServerMapper servers;
     private final RuleAcceptanceMapper acceptances;
     private final ServerParticipationPolicy policy;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final BrowserLoginAuthority loginAuthority;
     private final Clock clock;
     private final TransactionTemplate auditTx;
@@ -36,8 +62,8 @@ public final class ServerRulesAcceptanceService {
             ServerMapper servers,
             RuleAcceptanceMapper acceptances,
             ServerParticipationPolicy policy,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             String issuer,
@@ -56,6 +82,23 @@ public final class ServerRulesAcceptanceService {
     }
 
     public Available available(EntryActor actor) {
+        return directory(
+                actor,
+                (owner, principal, rows) ->
+                        new Available(
+                                owner,
+                                rows.stream()
+                                        .map(
+                                                row ->
+                                                        new Item(
+                                                                row.id(),
+                                                                row.name(),
+                                                                Long.toString(row.revision())))
+                                        .toList()));
+    }
+
+    public SearchAvailable search(EntryActor actor, SearchTerms query, int limit) {
+        SearchTerms.requireLimit(limit);
         return safe(
                 () ->
                         browser(
@@ -64,29 +107,97 @@ public final class ServerRulesAcceptanceService {
                                 subject -> {
                                     boolean owner = policy.qualificationOwnerAvailable();
                                     if (!subject.member() && !owner)
-                                        return new Available(false, List.of());
-                                    var rows = acceptances.activeServers();
-                                    if (rows.size() > 100) unavailable();
-                                    var proofs = new ArrayList<ServerParticipationPolicy.Proof>();
-                                    var items = new ArrayList<Item>();
-                                    for (var row : rows) {
-                                        var proof = policy.resolve(subject, row.id());
-                                        if (proof != null) {
-                                            proofs.add(proof);
-                                            var current = proof.server();
-                                            items.add(
-                                                    new Item(
-                                                            current.id(),
-                                                            current.name(),
-                                                            Long.toString(current.revision())));
+                                        return new SearchAvailable(false, List.of());
+                                    try {
+                                        var rows =
+                                                servers.searchParticipants(
+                                                        subject.id(),
+                                                        subject.member(),
+                                                        now(),
+                                                        query,
+                                                        limit);
+                                        if (!rows.isEmpty()) {
+                                            var ids =
+                                                    rows.stream()
+                                                            .map(ServerMapper.SearchRow::serverId)
+                                                            .toList();
+                                            if (servers.shareActiveIds(ids).size() != ids.size()
+                                                    || !rows.equals(
+                                                            servers.searchParticipants(
+                                                                    subject.id(),
+                                                                    subject.member(),
+                                                                    now(),
+                                                                    query,
+                                                                    limit)))
+                                                throw new ApiException(
+                                                        ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
                                         }
+                                        Instant done = now();
+                                        if (rows.stream()
+                                                .anyMatch(
+                                                        r ->
+                                                                r.supportUntil() != null
+                                                                        && !done.isBefore(
+                                                                                r.supportUntil())))
+                                            throw new ApiException(
+                                                    ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                                        return new SearchAvailable(
+                                                true,
+                                                rows.stream()
+                                                        .map(
+                                                                r ->
+                                                                        new SearchHit(
+                                                                                r.serverId(),
+                                                                                r.name(),
+                                                                                r.summary(),
+                                                                                r.rank()))
+                                                        .toList());
+                                    } catch (
+                                            org.springframework.dao.QueryTimeoutException failure) {
+                                        throw new ApiException(
+                                                ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
                                     }
-                                    for (var proof : proofs) policy.recheck(subject, proof);
-                                    return new Available(owner, List.copyOf(items));
                                 }));
     }
 
-    public ServerManagementService.Detail preview(EntryActor actor, UUID server) {
+    public OwnServerAccess access(EntryActor actor) {
+        return directory(
+                actor,
+                (owner, principal, rows) ->
+                        OwnServerAccess.read(owner, principal, rows, acceptances, clock));
+    }
+
+    @FunctionalInterface
+    private interface DirectoryRead<T> {
+        T read(boolean owner, UUID principal, List<ServerMapper.Row> servers);
+    }
+
+    private <T> T directory(EntryActor actor, DirectoryRead<T> query) {
+        return safe(
+                () ->
+                        browser(
+                                actor,
+                                false,
+                                subject -> {
+                                    boolean owner = policy.qualificationOwnerAvailable();
+                                    if (!subject.member() && !owner)
+                                        return query.read(false, subject.id(), List.of());
+                                    var rows = acceptances.activeServers();
+                                    if (rows.size() > 100) unavailable();
+                                    if (subject.member())
+                                        return query.read(
+                                                owner,
+                                                subject.id(),
+                                                policy.memberDirectory(subject, rows));
+                                    return policy.visitorDirectory(
+                                            subject,
+                                            rows,
+                                            qualified ->
+                                                    query.read(owner, subject.id(), qualified));
+                                }));
+    }
+
+    public Preview preview(EntryActor actor, UUID server) {
         return safe(
                 () ->
                         browser(
@@ -95,6 +206,33 @@ public final class ServerRulesAcceptanceService {
                                 subject -> {
                                     var proof = policy.require(subject, server);
                                     var result = view(proof.server());
+                                    policy.recheck(subject, proof);
+                                    return result;
+                                }));
+    }
+
+    public Presentation presentation(EntryActor actor, UUID server, String defaultAddress) {
+        return safe(
+                () ->
+                        browser(
+                                actor,
+                                false,
+                                subject -> {
+                                    var proof = policy.require(subject, server);
+                                    var row = proof.server();
+                                    var settings =
+                                            ServerPresentation.from(servers.presentation(server));
+                                    var result =
+                                            new Presentation(
+                                                    row.id(),
+                                                    row.name(),
+                                                    row.summary(),
+                                                    row.intake(),
+                                                    List.copyOf(servers.links(server)),
+                                                    settings.connectionAddressOverride() == null
+                                                            ? defaultAddress
+                                                            : settings.connectionAddressOverride(),
+                                                    settings.displayFields());
                                     policy.recheck(subject, proof);
                                     return result;
                                 }));
@@ -165,7 +303,7 @@ public final class ServerRulesAcceptanceService {
                                                 "SELF_CONFIRMED")));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -180,7 +318,7 @@ public final class ServerRulesAcceptanceService {
                                                 time.atOffset(ZoneOffset.UTC)
                                                         .plusYears(2)
                                                         .toInstant())));
-                        require(entry.notify(event, subject.id(), "SERVER_RULES_ACCEPTED", time));
+                        require(entry.publish(event, subject.id(), "SERVER_RULES_ACCEPTED", time));
                         var stored = acceptances.find(subject.id(), server, rulesId);
                         if (stored == null) unavailable();
                         var result = status(row, stored);
@@ -238,12 +376,12 @@ public final class ServerRulesAcceptanceService {
                 row == null ? null : row.acceptedAt());
     }
 
-    private ServerManagementService.Detail view(ServerMapper.Row row) {
+    private Preview view(ServerMapper.Row row) {
         var rules = row.rulesId() == null ? null : servers.rules(row.rulesId());
         if (rules != null
                 && (!rules.serverId().equals(row.id()) || rules.version() != row.rulesVersion()))
             unavailable();
-        return new ServerManagementService.Detail(
+        return new Preview(
                 row.id(),
                 row.name(),
                 row.summary(),
@@ -270,7 +408,7 @@ public final class ServerRulesAcceptanceService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

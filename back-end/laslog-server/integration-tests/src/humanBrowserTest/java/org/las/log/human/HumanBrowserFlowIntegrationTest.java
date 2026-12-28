@@ -27,6 +27,7 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.las.log.time.TimeAuthority;
@@ -87,8 +88,9 @@ class HumanBrowserFlowIntegrationTest {
             CLOSED_CONNECTION = UUID.randomUUID();
     static final UUID OFFLINE_IDENTITY = GatewayLoginService.offline("HumanRelease"),
             OTHER_OFFLINE_IDENTITY = GatewayLoginService.offline("HumanForeign");
+    private static final String MODE = System.getProperty("laslog.human.mode", "COMMUNITY");
     static final String FIXTURE_KEY = randomKey();
-    static final int EDGE_PORT = freePort();
+    static final int EDGE_PORT = communityMode() ? 18214 : freePort();
     static final String ORIGIN = "https://127.0.0.1:" + EDGE_PORT;
 
     static String randomKey() {
@@ -105,8 +107,21 @@ class HumanBrowserFlowIntegrationTest {
         }
     }
 
+    private static boolean communityMode() {
+        return "COMMUNITY".equals(MODE);
+    }
+
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry properties) throws Exception {
+        if (communityMode()) {
+            var storageRoot =
+                    Files.createTempDirectory(
+                            Files.createDirectories(Path.of("build")).toAbsolutePath(),
+                            "community-content-");
+            var storageId = UUID.randomUUID();
+            properties.add("laslog.work.storage.root", storageRoot::toString);
+            properties.add("laslog.work.storage.id", storageId::toString);
+        }
         if (!PG.isRunning()) PG.start();
         try (var connection =
                 DriverManager.getConnection(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword())) {
@@ -140,8 +155,7 @@ class HumanBrowserFlowIntegrationTest {
                         "T21_SAME_STATE_CONTROL",
                         "T21_SAME_FACTS_ACCEPTANCE",
                         "T21_DIFFERENT_STATE_AFTERFIX")
-                .contains(System.getProperty("laslog.human.mode", "T01")))
-            properties.add("laslog.sso.reconciliation.enabled", () -> true);
+                .contains(MODE)) properties.add("laslog.sso.reconciliation.enabled", () -> true);
         if (controlMode()) properties.add("laslog.human.same-state-control", () -> true);
     }
 
@@ -150,7 +164,7 @@ class HumanBrowserFlowIntegrationTest {
                         "T21_SAME_STATE_CONTROL",
                         "T21_SAME_FACTS_ACCEPTANCE",
                         "T21_DIFFERENT_STATE_AFTERFIX")
-                .contains(System.getProperty("laslog.human.mode", "T01"));
+                .contains(MODE);
     }
 
     private static final AtomicLong CONTROL_STATE_VERSION = new AtomicLong(1);
@@ -160,11 +174,12 @@ class HumanBrowserFlowIntegrationTest {
 
     @Test
     void actualHumanGatewayUiUsesSecureCookiesCurrentAuthorityAndDurablePending() throws Exception {
-        String mode = System.getProperty("laslog.human.mode", "T01");
+        String mode = MODE;
         assertThat(
                         Set.of(
                                 "T09_REMAINING",
                                 "T09",
+                                "COMMUNITY",
                                 "T01",
                                 "T16",
                                 "T02_T14",
@@ -185,10 +200,19 @@ class HumanBrowserFlowIntegrationTest {
                                         System.getProperty("laslog.human.projectRoot"),
                                         "Supply human project root"))
                         .toAbsolutePath();
+        var workerScript =
+                root.resolve(
+                        communityMode()
+                                ? "tools/human-browser/community-worker.mjs"
+                                : "tools/human-browser/worker.mjs");
+        assertThat(workerScript).as("Worker for human-browser mode %s", mode).isRegularFile();
         assertThat(
-                        Files.isRegularFile(
-                                root.resolve("front-end/.output/public/admin/gateways/index.html")))
-                .isTrue();
+                        root.resolve("front-end/.output/public")
+                                .resolve(
+                                        communityMode()
+                                                ? "polls/index.html"
+                                                : "admin/gateways/index.html"))
+                .isRegularFile();
         fixture.seed();
         Path output =
                 Files.createDirectories(Path.of("build", "human-browser-" + UUID.randomUUID()))
@@ -232,7 +256,7 @@ class HumanBrowserFlowIntegrationTest {
             throw failure;
         }
         var builder =
-                new ProcessBuilder(node, root.resolve("tools/human-browser/worker.mjs").toString())
+                new ProcessBuilder(node, workerScript.toString())
                         .directory(root.toFile())
                         .redirectError(output.resolve("worker-stderr.log").toFile());
         var environment = builder.environment();
@@ -293,6 +317,13 @@ class HumanBrowserFlowIntegrationTest {
             assertThat(evidence.path("passed").booleanValue()).isTrue();
             if (mode.equals("T01") || mode.equals("ALL"))
                 assertThat(evidence.path("scenarios").path("T01").path("status").stringValue())
+                        .isEqualTo("PASSED");
+            if (communityMode())
+                assertThat(
+                                evidence.path("scenarios")
+                                        .path("COMMUNITY")
+                                        .path("status")
+                                        .stringValue())
                         .isEqualTo("PASSED");
             assertThat(evidence.path("checks").isArray()).isTrue();
             for (var check : evidence.path("checks")) {
@@ -476,8 +507,7 @@ class HumanBrowserFlowIntegrationTest {
             if (!armed.compareAndSet(true, false))
                 return super.withCurrent(captured, fresh, currentFresh, operation);
             phases.add("FOREGROUND_CAPTURED");
-            if (System.getProperty("laslog.human.mode", "T01")
-                    .equals("T21_DIFFERENT_STATE_AFTERFIX")) CONTROL_STATE_VERSION.set(2);
+            if (MODE.equals("T21_DIFFERENT_STATE_AFTERFIX")) CONTROL_STATE_VERSION.set(2);
             var refreshed =
                     new FutureTask<SsoAccessObservation>(
                             () ->
@@ -583,14 +613,12 @@ class HumanBrowserFlowIntegrationTest {
 
         synchronized void seed() {
             if (seeded) return;
-            if (Set.of("T09", "T09_REMAINING")
-                    .contains(System.getProperty("laslog.human.mode", "T01")))
-                notificationDispatcher.stop();
+            if (Set.of("T09", "T09_REMAINING").contains(MODE)) notificationDispatcher.stop();
             // As in SsoReconciliationBffIntegrationTest, aggregate UI reads use controlled real
             // discovery,
             // not background dispatch/capacity timing or concurrent synthetic SSO observation
             // replacement.
-            if (System.getProperty("laslog.human.mode", "T01").equals("T22_OPERATIONS"))
+            if (MODE.equals("T22_OPERATIONS"))
                 Objects.requireNonNull(reconciliationScheduler.getIfAvailable()).stop();
             new TransactionTemplate(transactions)
                     .executeWithoutResult(
@@ -648,17 +676,15 @@ class HumanBrowserFlowIntegrationTest {
                                 require(gateways.addScope(GATEWAY, SERVER));
                                 if (!gateways.scopes(GATEWAY).equals(List.of(SERVER)))
                                     throw new IllegalStateException("Fixture derived scope absent");
-                                if (Set.of("T09", "T09_REMAINING")
-                                        .contains(System.getProperty("laslog.human.mode", "T01")))
+                                if (Set.of("T09", "T09_REMAINING").contains(MODE))
                                     seedProjects(now);
+                                if (communityMode()) seedCommunityProject(now);
                                 if (discoveryMode()) seedDiscovery(now);
                                 // C2 does not put browser-only logins on the active polling lane.
                                 // Give the
                                 // scheduler fixture a confirmed game connection with no physical
                                 // closure.
-                                if (controlMode()
-                                        || System.getProperty("laslog.human.mode", "T01")
-                                                .equals("T21_SCHEDULER_AUTH"))
+                                if (controlMode() || MODE.equals("T21_SCHEDULER_AUTH"))
                                     seedConnection(
                                             OWN_CONNECTION,
                                             PRINCIPAL_A,
@@ -666,21 +692,43 @@ class HumanBrowserFlowIntegrationTest {
                                             null,
                                             false,
                                             now);
-                                if (Set.of("T16", "ALL")
-                                        .contains(System.getProperty("laslog.human.mode", "T01")))
-                                    seedIdentityLinks(now);
-                                if (Set.of("T17_OFFLINE", "ALL")
-                                        .contains(System.getProperty("laslog.human.mode", "T01")))
+                                if (Set.of("T16", "ALL").contains(MODE)) seedIdentityLinks(now);
+                                if (Set.of("T17_OFFLINE", "ALL").contains(MODE))
                                     seedOfflineRelease(now);
                             });
-            if (System.getProperty("laslog.human.mode", "T01").equals("T22_OPERATIONS"))
+            if (MODE.equals("T22_OPERATIONS"))
                 Objects.requireNonNull(reconciliation.getIfAvailable()).discover();
             seeded = true;
         }
 
         private static boolean discoveryMode() {
-            return Set.of("T02_T14", "ALL")
-                    .contains(System.getProperty("laslog.human.mode", "T01"));
+            return Set.of("T02_T14", "ALL").contains(MODE);
+        }
+
+        private void seedCommunityProject(Instant now) {
+            var at = now.atOffset(ZoneOffset.UTC);
+            require(
+                    jdbc.sql(
+                                    "INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,'Community browser project','PROJECT_PRIVATE',:at,:at)")
+                            .param("p", PROJECT)
+                            .param("at", at)
+                            .update());
+            for (UUID member : List.of(PRINCIPAL_A, PRINCIPAL_B))
+                require(
+                        jdbc.sql(
+                                        "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,:at)")
+                                .param("m", UUID.randomUUID())
+                                .param("p", PROJECT)
+                                .param("u", member)
+                                .param("at", at)
+                                .update());
+            require(
+                    jdbc.sql(
+                                    "INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,:at)")
+                            .param("p", PROJECT)
+                            .param("u", PRINCIPAL_A)
+                            .param("at", at)
+                            .update());
         }
 
         private void seedProjects(Instant now) {
@@ -717,7 +765,7 @@ class HumanBrowserFlowIntegrationTest {
                                 .param("at", now.atOffset(ZoneOffset.UTC))
                                 .update());
             }
-            if (System.getProperty("laslog.human.mode", "T01").equals("T09_REMAINING"))
+            if (MODE.equals("T09_REMAINING"))
                 require(
                         jdbc.sql(
                                         "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,:at)")
@@ -950,7 +998,7 @@ class HumanBrowserFlowIntegrationTest {
                                     now.plusSeconds(2L * 365 * 86400))));
             require(
                     entry.audit(
-                            new EntryMapper.Audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     ISSUER,
                                     SUBJECT_A,
@@ -1268,8 +1316,7 @@ class HumanBrowserFlowIntegrationTest {
             if (!Set.of("A1", "A2", "B1", "RECOVERY1", "ADMIN_NO_PASSWORD").contains(actor)
                     || (actor.equals("ADMIN_NO_PASSWORD") && recent)
                     || (actor.equals("RECOVERY1")
-                            && !Set.of("T09", "T09_REMAINING")
-                                    .contains(System.getProperty("laslog.human.mode", "T01"))))
+                            && !Set.of("T09", "T09_REMAINING").contains(MODE)))
                 throw new FixtureRefusal();
             UUID subject =
                     actor.equals("RECOVERY1")
@@ -1326,8 +1373,7 @@ class HumanBrowserFlowIntegrationTest {
                 org.springframework.security.core.Authentication authentication) {
             check(request);
             shape(body, "confirmed");
-            if (!Set.of("T09", "T09_REMAINING")
-                            .contains(System.getProperty("laslog.human.mode", "T01"))
+            if (!Set.of("T09", "T09_REMAINING").contains(MODE)
                     || !bool(body, "confirmed")
                     || !(authentication instanceof OAuth2AuthenticationToken oauth)
                     || !(oauth.getPrincipal() instanceof OidcUser user)
@@ -1348,7 +1394,7 @@ class HumanBrowserFlowIntegrationTest {
                 org.springframework.security.core.Authentication authentication) {
             check(request);
             shape(body, "confirmed");
-            if (!System.getProperty("laslog.human.mode", "T01").equals("T09_REMAINING")
+            if (!MODE.equals("T09_REMAINING")
                     || !bool(body, "confirmed")
                     || !(authentication instanceof OAuth2AuthenticationToken oauth)
                     || !(oauth.getPrincipal() instanceof OidcUser user)

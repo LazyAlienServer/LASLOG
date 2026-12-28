@@ -352,8 +352,7 @@ class BffRuntimeIntegrationTest {
         String oldProof = proof(first);
         var pending = authorize(first);
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(pending.session)
+                        oauthCallback(pending.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().is3xxRedirection());
@@ -380,8 +379,7 @@ class BffRuntimeIntegrationTest {
         long start = System.nanoTime();
         try {
             mvc.perform(
-                            get("/login/oauth2/code/las-sso")
-                                    .session(pending.session)
+                            oauthCallback(pending.session)
                                     .param("state", pending.state)
                                     .param("code", pending.code))
                     .andExpect(status().isServiceUnavailable())
@@ -405,8 +403,7 @@ class BffRuntimeIntegrationTest {
         var pending = authorize(session());
         missingId = true;
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(pending.session)
+                        oauthCallback(pending.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isServiceUnavailable());
@@ -425,8 +422,7 @@ class BffRuntimeIntegrationTest {
                     executor.submit(
                             () ->
                                     mvc.perform(
-                                                    get("/login/oauth2/code/las-sso")
-                                                            .session(pending.session)
+                                                    oauthCallback(pending.session)
                                                             .param("state", pending.state)
                                                             .param("code", pending.code))
                                             .andReturn());
@@ -508,14 +504,12 @@ class BffRuntimeIntegrationTest {
         var pending = authorize(session());
         wrongNonce = true;
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(pending.session)
+                        oauthCallback(pending.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isUnauthorized());
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(pending.session)
+                        oauthCallback(pending.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isUnauthorized());
@@ -649,8 +643,7 @@ class BffRuntimeIntegrationTest {
         var pending = reauthorize(login);
         passwordTime = Instant.now().getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(pending.session)
+                        oauthCallback(pending.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().is3xxRedirection())
@@ -797,16 +790,14 @@ class BffRuntimeIntegrationTest {
         var second = login();
         var pending = reauthorize(first);
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(second.session)
+                        oauthCallback(second.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isUnauthorized());
         assertThat(TOKEN_CALLS).hasValue(2);
         passwordTime = Instant.now().getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(first.session)
+                        oauthCallback(first.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().is3xxRedirection());
@@ -823,8 +814,7 @@ class BffRuntimeIntegrationTest {
         var pending = reauthorize(login);
         passwordTime = null;
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isForbidden());
@@ -842,8 +832,7 @@ class BffRuntimeIntegrationTest {
         var pending = reauthorize(login);
         passwordTime = Long.toString(Instant.now().getEpochSecond());
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isForbidden());
@@ -859,8 +848,7 @@ class BffRuntimeIntegrationTest {
         returnedSid = UUID.randomUUID();
         passwordTime = Instant.now().getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isForbidden());
@@ -875,8 +863,7 @@ class BffRuntimeIntegrationTest {
         var pending = reauthorize(login);
         wrongNonce = true;
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isUnauthorized());
@@ -899,15 +886,13 @@ class BffRuntimeIntegrationTest {
                     executor.submit(
                             () ->
                                     mvc.perform(
-                                                    get("/login/oauth2/code/las-sso")
-                                                            .session(login.session)
+                                                    oauthCallback(login.session)
                                                             .param("state", pending.state)
                                                             .param("code", pending.code))
                                             .andReturn());
             assertThat(tokenEntered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             mvc.perform(
-                            get("/login/oauth2/code/las-sso")
-                                    .session(login.session)
+                            oauthCallback(login.session)
                                     .param("state", pending.state)
                                     .param("code", pending.code))
                     .andExpect(status().isServiceUnavailable());
@@ -933,8 +918,7 @@ class BffRuntimeIntegrationTest {
                         "UPDATE laslog.local_password_reauthentication SET created_at=created_at-interval '5 minutes',expires_at=expires_at-interval '5 minutes'")
                 .update();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isServiceUnavailable());
@@ -952,8 +936,7 @@ class BffRuntimeIntegrationTest {
         // Submit the original browser's callback before the cleanup worker has invalidated its
         // container.
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isServiceUnavailable());
@@ -967,8 +950,7 @@ class BffRuntimeIntegrationTest {
         var pending = reauthorize(login);
         passwordFactor = false;
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isForbidden());
@@ -976,8 +958,7 @@ class BffRuntimeIntegrationTest {
         passwordFactor = true;
         passwordTime = Instant.now().plusSeconds(30).getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isForbidden());
@@ -992,8 +973,7 @@ class BffRuntimeIntegrationTest {
         returnedSubject = UUID.randomUUID();
         passwordTime = Instant.now().getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", pending.state)
                                 .param("code", pending.code))
                 .andExpect(status().isForbidden());
@@ -1008,23 +988,17 @@ class BffRuntimeIntegrationTest {
         var login = login();
         var old = reauthorize(login);
         var current = reauthorize(login);
-        mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
-                                .param("state", old.state)
-                                .param("code", old.code))
+        mvc.perform(oauthCallback(login.session).param("state", old.state).param("code", old.code))
                 .andExpect(status().isServiceUnavailable());
         assertThat(TOKEN_CALLS).hasValue(1);
         passwordTime = Instant.now().getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", current.state)
                                 .param("code", current.code))
                 .andExpect(status().is3xxRedirection());
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", current.state)
                                 .param("code", current.code))
                 .andExpect(status().isServiceUnavailable());
@@ -1046,8 +1020,7 @@ class BffRuntimeIntegrationTest {
                     executor.submit(
                             () ->
                                     mvc.perform(
-                                                    get("/login/oauth2/code/las-sso")
-                                                            .session(login.session)
+                                                    oauthCallback(login.session)
                                                             .param("state", pending.state)
                                                             .param("code", pending.code))
                                             .andReturn());
@@ -1183,8 +1156,7 @@ class BffRuntimeIntegrationTest {
         String code = issueCode(params, login.sid());
         passwordTime = Instant.now().getEpochSecond();
         mvc.perform(
-                        get("/login/oauth2/code/las-sso")
-                                .session(login.session)
+                        oauthCallback(login.session)
                                 .param("state", params.get("state"))
                                 .param("code", code))
                 .andExpect(status().is3xxRedirection())
@@ -1192,6 +1164,19 @@ class BffRuntimeIntegrationTest {
         mvc.perform(get("/api/auth/recent-password").session(login.session))
                 .andExpect(jsonPath("$.recent").value(true));
         assertThat(count("local_login_sessions")).isOne();
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            oauthCallback(MockHttpSession browserSession) {
+        // Attaching a MockHttpSession does not model the ID sent in the browser's cookie.
+        String requestedSessionId = browserSession.getId();
+        return get("/login/oauth2/code/las-sso")
+                .session(browserSession)
+                .with(
+                        request -> {
+                            request.setRequestedSessionId(requestedSessionId);
+                            return request;
+                        });
     }
 
     private Login reauthorize(Login login) throws Exception {
@@ -1218,8 +1203,7 @@ class BffRuntimeIntegrationTest {
         var pending = authorize(session());
         var result =
                 mvc.perform(
-                                get("/login/oauth2/code/las-sso")
-                                        .session(pending.session)
+                                oauthCallback(pending.session)
                                         .param("state", pending.state)
                                         .param("code", pending.code))
                         .andExpect(status().is3xxRedirection())

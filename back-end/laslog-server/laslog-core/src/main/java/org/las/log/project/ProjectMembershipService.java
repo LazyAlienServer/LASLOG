@@ -8,14 +8,17 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.api.text.InputText;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -83,12 +86,12 @@ public final class ProjectMembershipService {
                 });
     }
 
-    private record Context(EntryActor actor, Facts caller, UUID generation) {}
+    private record Context(EntryActor actor, Facts caller, UUID generation, Instant deadline) {}
 
     private final ProjectMembershipMapper mapper;
     private final ProjectMapper projects;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final BrowserLoginAuthority loginAuthority;
     private final TimeAuthority time;
     private final ProtectedCursor cursor;
@@ -97,8 +100,8 @@ public final class ProjectMembershipService {
     public ProjectMembershipService(
             ProjectMembershipMapper mapper,
             ProjectMapper projects,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
@@ -148,11 +151,13 @@ public final class ProjectMembershipService {
                     if (subject == null
                             || !subject.entered()
                             || subject.terminal()
+                            || subject.suspended()
                             || !issuer.equals(subject.issuer())) missing();
                     org.las.log.authorization.PeopleAdmission.requireTarget(
                             Boolean.TRUE.equals(subject.ready()));
-                    if (mapper.member(project, target) != null) conflict();
                     Instant at = now();
+                    if (mapper.member(project, target) != null
+                            || mapper.invited(project, target, at)) conflict();
                     UUID invitation = BusinessIds.at(at);
                     require(
                             mapper.invite(
@@ -195,6 +200,44 @@ public final class ProjectMembershipService {
                     if (row == null || !row.principalId().equals(c.caller().id()))
                         invitationMissing();
                     return view(row);
+                });
+    }
+
+    record PendingInvitee(
+            ProjectMembershipMapper.Invitation invitation,
+            ProjectMapper.Row project,
+            Instant deadline) {}
+
+    <T> T readPendingInvitee(EntryActor actor, UUID invitation, Function<PendingInvitee, T> read) {
+        return browser(
+                actor,
+                false,
+                c -> {
+                    var initial = mapper.invitation(invitation);
+                    if (initial == null
+                            || !initial.principalId().equals(c.caller().id())
+                            || !initial.state().equals("PENDING")) invitationMissing();
+                    var project = mapper.share(initial.projectId());
+                    var row = mapper.invitation(invitation);
+                    Instant at = now();
+                    if (project == null
+                            || row == null
+                            || !initial.equals(row)
+                            || !at.isBefore(row.expiresAt())
+                            || !project.lifecycle().equals("ACTIVE")
+                            || project.deletionExecuting()
+                            || project.suspensionImposed()
+                                    && (project.suspensionUntil() == null
+                                            || at.isBefore(project.suspensionUntil())))
+                        invitationMissing();
+                    time.before(row.expiresAt());
+                    return read.apply(
+                            new PendingInvitee(
+                                    row,
+                                    project,
+                                    c.deadline().isBefore(row.expiresAt())
+                                            ? c.deadline()
+                                            : row.expiresAt()));
                 });
     }
 
@@ -468,7 +511,7 @@ public final class ProjectMembershipService {
                     String text =
                             reason == null
                                     ? null
-                                    : ServerText.text(reason, 512, !scope.owner(), false);
+                                    : InputText.text(reason, 512, !scope.owner(), false);
                     if (!scope.owner() && text == null) invalid();
                     end(project, target, "REMOVED");
                     return commit(
@@ -537,7 +580,7 @@ public final class ProjectMembershipService {
                     var page = token == null ? cursor.first(binding) : cursor.read(binding, token);
                     var rows =
                             mapper.invitationTargets(
-                                    issuer, project, search, page.lastId(), limit + 1);
+                                    issuer, project, now(), search, page.lastId(), limit + 1);
                     String next = null;
                     if (rows.size() > limit) {
                         rows = rows.subList(0, limit);
@@ -546,6 +589,24 @@ public final class ProjectMembershipService {
                                         binding, page, "PRINCIPAL", rows.getLast().principalId());
                     }
                     return new ProjectQueryService.Page<>(List.copyOf(rows), next);
+                });
+    }
+
+    public ProjectQueryService.Page<ProjectMembershipMapper.Target> qualifyTargets(
+            EntryActor actor, UUID project, List<UUID> principals) {
+        if (principals.isEmpty()
+                || principals.size() > 20
+                || new HashSet<>(principals).size() != principals.size()) invalid();
+        return browser(
+                actor,
+                false,
+                c -> {
+                    var scope = manage(c, project, false);
+                    if (!scope.memberManage()) missing();
+                    mutable(scope.project());
+                    var rows =
+                            mapper.qualifiedInvitationTargets(issuer, project, now(), principals);
+                    return new ProjectQueryService.Page<>(List.copyOf(rows), null);
                 });
     }
 
@@ -605,7 +666,7 @@ public final class ProjectMembershipService {
         require(mapper.keyInsert(c.caller().id(), key, operation, hash(fingerprint), at));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -630,7 +691,7 @@ public final class ProjectMembershipService {
                         until));
         var recipients = new TreeSet<>(mapper.owners(scope.projectId()));
         recipients.add(recipient);
-        for (UUID person : recipients) require(entry.notify(event, person, action, at));
+        for (UUID person : recipients) require(entry.publish(event, person, action, at));
         return receipt(stored, false);
     }
 
@@ -655,7 +716,9 @@ public final class ProjectMembershipService {
                 row.outcome(),
                 row.acceptedAt(),
                 repeated,
-                "INTENT_RECORDED");
+                mapper.operationNotificationRecorded(row.operationId())
+                        ? "INTENT_RECORDED"
+                        : "NOT_REQUIRED");
     }
 
     private Invitation view(ProjectMembershipMapper.Invitation row) {
@@ -700,38 +763,34 @@ public final class ProjectMembershipService {
 
     private <T> T browser(
             EntryActor actor, boolean write, boolean selfReduction, Function<Context, T> work) {
-        java.util.function.BiFunction<
-                        org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper
-                                .SessionRow,
-                        Instant,
-                        T>
-                authorized =
-                        (login, deadline) -> {
-                            if (!(write ? entry.exclusiveGate() : entry.shareGate())) unavailable();
-                            Facts caller;
-                            if (write && !selfReduction)
-                                caller = facts.ownWithReadiness(issuer, actor.subject());
-                            else {
-                                caller = facts.own(issuer, actor.subject());
-                                if (!selfReduction) {
-                                    usable(caller);
-                                    if (facts.shareProfiles(List.of(caller.id())).size() != 1)
-                                        unavailable();
-                                    caller = facts.ownWithReadiness(issuer, actor.subject());
-                                }
-                            }
+        java.util.function.BiFunction<LoginFacts, Instant, T> authorized =
+                (login, deadline) -> {
+                    if (!(write ? entry.exclusiveGate() : entry.shareGate())) unavailable();
+                    Facts caller;
+                    if (write && !selfReduction)
+                        caller = facts.ownWithReadiness(issuer, actor.subject());
+                    else {
+                        caller = facts.own(issuer, actor.subject());
+                        if (!selfReduction) {
                             usable(caller);
-                            if (!selfReduction)
-                                org.las.log.authorization.PeopleAdmission.requireCaller(
-                                        Boolean.TRUE.equals(caller.ready()));
-                            T result =
-                                    work.apply(
-                                            new Context(actor, caller, login.processGeneration()));
-                            var current = facts.own(issuer, actor.subject());
-                            usable(current);
-                            time.before(deadline);
-                            return result;
-                        };
+                            if (facts.shareProfiles(List.of(caller.id())).size() != 1)
+                                unavailable();
+                            caller = facts.ownWithReadiness(issuer, actor.subject());
+                        }
+                    }
+                    usable(caller);
+                    if (!selfReduction)
+                        org.las.log.authorization.PeopleAdmission.requireCaller(
+                                Boolean.TRUE.equals(caller.ready()));
+                    T result =
+                            work.apply(
+                                    new Context(
+                                            actor, caller, login.processGeneration(), deadline));
+                    var current = facts.own(issuer, actor.subject());
+                    usable(current);
+                    time.before(deadline);
+                    return result;
+                };
         return selfReduction
                 ? loginAuthority.ordinary(actor, authorized)
                 : loginAuthority.qualified(actor, authorized);
@@ -815,5 +874,17 @@ public final class ProjectMembershipService {
 
     private static void conflict() {
         throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return browser(
+                actor,
+                false,
+                true,
+                c ->
+                        ActionItem.page(
+                                mapper.pendingActions(c.caller().id(), now(), after, limit + 1),
+                                limit,
+                                time::before));
     }
 }

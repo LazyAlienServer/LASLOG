@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.work.WorkNoticeMapper">
+    <select id="read" resultMap="org.las.log.platform.notification.infrastructure.NotificationMapper.contextMatch" useCache="false">
+        WITH <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contextEvents"/>,
+        evidence AS (
+          SELECT c.event_id,c.action,c.target_id,c.work_id
+          FROM requested n JOIN laslog.work_changes c ON c.event_id=n.event_id AND c.action=n.notice_kind
+          WHERE c.retain_until&gt;#{now}
+          UNION ALL
+          SELECT a.event_id,a.action,a.target_id,a.target_id
+          FROM requested n JOIN laslog.platform_audit_events a ON a.event_id=n.event_id AND a.action=n.notice_kind
+          WHERE n.notice_kind IN ('WORK_MENTIONED','PROJECT_WORK_FIRST_PUBLISHED')
+            AND a.outcome='SUCCEEDED' AND a.reason='CHANGE_CONFIRMED' AND a.retain_until&gt;#{now}
+        ), work AS MATERIALIZED (
+          SELECT c.event_id,c.action,c.target_id,w.work_id,w.owner_type,w.owner_principal_id,w.project_id,w.state,w.visibility,w.title
+          FROM evidence c JOIN laslog.works w ON w.work_id=c.work_id
+          WHERE NOT EXISTS(SELECT 1 FROM laslog.work_deletion_requests r WHERE r.work_id=w.work_id AND r.state IN ('WAITING','HELD','EXECUTING'))
+            AND NOT EXISTS(SELECT 1 FROM laslog.work_principal_purge_requests r WHERE r.principal_id=w.owner_principal_id AND NOT r.completed)
+            AND NOT EXISTS(SELECT 1 FROM laslog.work_suppression_roots r WHERE r.work_id=w.work_id)
+            AND (w.owner_principal_id IS NULL OR NOT laslog.profile_is_suppressed(w.owner_principal_id))
+            AND (w.project_id IS NULL OR EXISTS(SELECT 1 FROM laslog.projects p WHERE p.project_id=w.project_id AND NOT p.deletion_executing
+                   AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots r WHERE r.project_id=p.project_id)
+                   AND NOT (p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{now}))))
+          ORDER BY w.work_id FOR SHARE OF w
+        )
+        SELECT w.event_id,
+          CASE WHEN a.state='PENDING' AND a.expires_at&lt;=#{now} THEN 'EXPIRED'
+               WHEN a.state='PENDING' AND w.state='ARCHIVED' THEN 'CLOSED'
+               WHEN a.state='CANCELLED' THEN 'REVOKED' ELSE a.state END AS status,
+          'WORK_CREDIT' AS target_kind,a.request_id AS target_id,w.work_id AS parent_id,NULL::text AS label,
+          CASE WHEN a.state='PENDING' AND a.expires_at&gt;#{now} THEN a.expires_at END AS deadline,NULL::timestamptz AS authority_until
+        FROM work w JOIN laslog.work_attribution_requests a ON a.work_id=w.work_id AND a.request_id=w.target_id
+        WHERE a.principal_id=#{viewer.principal} AND #{viewer.ready}
+          AND w.action IN ('WORK_ATTRIBUTION_REQUESTED','PLATFORM_WORK_ATTRIBUTION_REQUESTED','WORK_ATTRIBUTION_ACCEPTED','WORK_ATTRIBUTION_REJECTED')
+        UNION ALL
+        SELECT w.event_id,'AVAILABLE','WORK',w.work_id,NULL::uuid,w.title,NULL::timestamptz,NULL::timestamptz
+        FROM work w WHERE w.state IN ('PUBLISHED','ARCHIVED') AND #{viewer.member}
+          AND (w.action='WORK_PUBLISHED' OR #{viewer.ready}
+               AND (w.action='WORK_MENTIONED' OR (w.action='PROJECT_WORK_FIRST_PUBLISHED' AND w.owner_type='PROJECT')))
+          AND ((w.owner_type='PERSONAL' AND (w.owner_principal_id=#{viewer.principal} OR w.visibility='MEMBER_VISIBLE'))
+               OR EXISTS (SELECT 1 FROM laslog.projects p WHERE p.project_id=w.project_id
+                   AND (p.visibility='MEMBER_VISIBLE' OR EXISTS (SELECT 1 FROM laslog.project_memberships m
+                     WHERE m.project_id=p.project_id AND m.principal_id=#{viewer.principal} AND m.ended_at IS NULL))))
+    </select>
+</mapper>

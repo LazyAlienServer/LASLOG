@@ -7,13 +7,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.text.InputText;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -26,8 +27,8 @@ public final class ProjectMemberInterventionService {
 
     private final ProjectMembershipMapper members;
     private final ProjectMemberInterventionMapper effects;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final TimeAuthority time;
@@ -36,8 +37,8 @@ public final class ProjectMemberInterventionService {
     public ProjectMemberInterventionService(
             ProjectMembershipMapper members,
             ProjectMemberInterventionMapper effects,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
@@ -309,7 +310,7 @@ public final class ProjectMemberInterventionService {
                         until));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -324,7 +325,7 @@ public final class ProjectMemberInterventionService {
                                 until)));
         var recipients = new TreeSet<>(members.owners(row.projectId()));
         recipients.add(recipient);
-        for (UUID principal : recipients) require(entry.notify(event, principal, action, at));
+        for (UUID principal : recipients) require(entry.publish(event, principal, action, at));
         var stored =
                 new ProjectMembershipMapper.Operation(
                         operation,
@@ -414,7 +415,7 @@ public final class ProjectMemberInterventionService {
                                 "DISPUTE",
                                 "OWNER_REQUEST")
                         .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
+        return InputText.text(reason, 512, true, false);
     }
 
     private static void validate(Guard guard, String key) {

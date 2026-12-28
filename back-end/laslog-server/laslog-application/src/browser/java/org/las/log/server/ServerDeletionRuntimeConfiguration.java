@@ -44,10 +44,11 @@ public class ServerDeletionRuntimeConfiguration {
     @Bean
     ServerDeletionService serverDeletion(
             ServerDeletionMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             ServerLifecycleMapper lifecycle,
-            org.las.log.platform.entry.infrastructure.EntryMapper entry,
-            org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts,
+            org.las.log.platform.PlatformMutation entry,
+            org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SessionTokenCustody sessions,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
@@ -55,6 +56,7 @@ public class ServerDeletionRuntimeConfiguration {
             org.springframework.transaction.PlatformTransactionManager transactions) {
         return new ServerDeletionService(
                 mapper,
+                metadata,
                 servers,
                 lifecycle,
                 entry,
@@ -70,8 +72,8 @@ public class ServerDeletionRuntimeConfiguration {
     @Bean
     ServerDeletionExecutor serverDeletionExecutor(
             ServerDeletionMapper mapper,
-            org.las.log.platform.governance.infrastructure.GovernanceMapper governance,
-            org.las.log.platform.entry.infrastructure.EntryMapper entry,
+            org.las.log.platform.governance.AuthorityRevision governance,
+            org.las.log.platform.notification.NotificationPublisher entry,
             LedgerConnection ledger,
             org.las.log.identity.access.SsoAccessProperties query,
             org.springframework.transaction.PlatformTransactionManager transactions) {
@@ -95,7 +97,7 @@ public class ServerDeletionRuntimeConfiguration {
             org.las.log.platform.retention.SharedRetentionService retention,
             org.las.log.work.WorkAttributionService attributions,
             org.las.log.work.WorkStorageRecovery recovery,
-            org.las.log.work.WorkFileService files,
+            org.las.log.storage.ContentFileMaintenance files,
             org.las.log.work.PersonalWorkDeletionExecutor personalRoots,
             org.las.log.announcement.AnnouncementMaintenance announcements,
             org.las.log.poll.PollMaintenance polls,

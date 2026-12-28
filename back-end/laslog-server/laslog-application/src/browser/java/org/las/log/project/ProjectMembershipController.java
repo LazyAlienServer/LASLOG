@@ -198,6 +198,19 @@ public final class ProjectMembershipController {
     @GetMapping("/api/v1/projects/{project}/member-targets")
     ResponseEntity<?> targets(
             @PathVariable String project, HttpServletRequest r, Authentication a) {
+        var exact = r.getParameterMap().get("principals");
+        if (exact != null) {
+            if (r.getParameterMap().size() != 1 || exact.length != 1 || exact[0].length() > 739)
+                invalid();
+            return out(
+                    r,
+                    service.qualifyTargets(
+                            browserSession.actor(r, a),
+                            uuid(project),
+                            Arrays.stream(exact[0].split(",", -1))
+                                    .map(ProjectMembershipController::uuid)
+                                    .toList()));
+        }
         var p = query(r, true, true);
         return out(
                 r,

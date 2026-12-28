@@ -62,6 +62,115 @@ class ProjectReadIntegrationTest extends ProjectReadFixture {
     }
 
     @Test
+    void authorizedLiteralSearchIntersectsFiltersBeforeKeysetAndDoesNotExposeAHiddenPeek() {
+        UUID named = project("Gallery 25%_标记", "MEMBER_VISIBLE"),
+                summarized = project("River gallery", "MEMBER_VISIBLE"),
+                archived = project("Gallery 25%_标记 archived", "MEMBER_VISIBLE"),
+                hidden = project("Gallery 25%_标记 private", "PROJECT_PRIVATE"),
+                unrelated = project("Gallery 250标记", "MEMBER_VISIBLE");
+        jdbc.sql(
+                        "UPDATE laslog.projects SET project_type='ENGINEERING',business_status='IN_PROGRESS' WHERE project_id IN(:named,:summary,:arc,:hidden,:unrelated)")
+                .param("named", named)
+                .param("summary", summarized)
+                .param("arc", archived)
+                .param("hidden", hidden)
+                .param("unrelated", unrelated)
+                .update();
+        jdbc.sql("UPDATE laslog.projects SET summary='gallery 25%_标记' WHERE project_id=:id")
+                .param("id", summarized)
+                .update();
+        jdbc.sql("UPDATE laslog.projects SET lifecycle='ARCHIVED' WHERE project_id=:id")
+                .param("id", archived)
+                .update();
+
+        String text = "GALLERY 25%_标记";
+        var expected = new ArrayList<>(List.of(named, summarized));
+        expected.sort(Comparator.comparing(UUID::toString).reversed());
+        var first =
+                service.list(
+                        reader, "READABLE", "ENGINEERING", "IN_PROGRESS", "ACTIVE", text, 1, null);
+        assertThat(first.items())
+                .extracting(ProjectQueryService.Summary::projectId)
+                .containsExactly(expected.getFirst());
+        assertThat(first.nextCursor()).isNotBlank();
+        var second =
+                service.list(
+                        reader,
+                        "READABLE",
+                        "ENGINEERING",
+                        "IN_PROGRESS",
+                        "ACTIVE",
+                        text,
+                        1,
+                        first.nextCursor());
+        assertThat(second.items())
+                .extracting(ProjectQueryService.Summary::projectId)
+                .containsExactly(expected.getLast());
+        assertThat(second.nextCursor()).isNull();
+        assertThat(
+                        service.list(
+                                        reader,
+                                        "READABLE",
+                                        "ENGINEERING",
+                                        "IN_PROGRESS",
+                                        "ARCHIVED",
+                                        text,
+                                        20,
+                                        null)
+                                .items())
+                .extracting(ProjectQueryService.Summary::projectId)
+                .containsExactly(archived);
+        assertThat(
+                        service.list(
+                                        reader,
+                                        "MINE",
+                                        "ENGINEERING",
+                                        "IN_PROGRESS",
+                                        "ACTIVE",
+                                        text,
+                                        20,
+                                        null)
+                                .items())
+                .isEmpty();
+        assertThatThrownBy(
+                        () ->
+                                service.list(
+                                        reader,
+                                        "READABLE",
+                                        "ENGINEERING",
+                                        "IN_PROGRESS",
+                                        "ARCHIVED",
+                                        text,
+                                        1,
+                                        first.nextCursor()))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.list(
+                                        reader,
+                                        "READABLE",
+                                        "ENGINEERING",
+                                        "IN_PROGRESS",
+                                        "ACTIVE",
+                                        "different",
+                                        1,
+                                        first.nextCursor()))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.list(
+                                        owner,
+                                        "READABLE",
+                                        "ENGINEERING",
+                                        "IN_PROGRESS",
+                                        "ACTIVE",
+                                        text,
+                                        1,
+                                        first.nextCursor()))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
     void visitorGrantAndAdmissionAreIndependentAndSuspensionOverridesBoth() {
         UUID id = project("Visitor admission project", "PROJECT_PRIVATE");
         jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")

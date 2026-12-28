@@ -3,30 +3,30 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.server.infrastructure.*;
 
 public final class WhitelistApplicationLifecycle {
     private final WhitelistApplicationMapper mapper;
     private final ServerMapper servers;
-    private final EntryMapper entry;
-    private final GovernanceMapper governance;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformJournal journal;
+    private final AuthorityRevision governance;
+    private final AuthorizationSubjects facts;
     private final Clock clock;
 
     public WhitelistApplicationLifecycle(
             WhitelistApplicationMapper mapper,
             ServerMapper servers,
-            EntryMapper entry,
-            GovernanceMapper governance,
-            AuthorizationFactsMapper facts,
+            PlatformJournal journal,
+            AuthorityRevision governance,
+            AuthorizationSubjects facts,
             Clock clock) {
         this.mapper = mapper;
         this.servers = servers;
-        this.entry = entry;
+        this.journal = journal;
         this.governance = governance;
         this.facts = facts;
         this.clock = clock;
@@ -51,8 +51,8 @@ public final class WhitelistApplicationLifecycle {
                             until));
         } else
             require(
-                    entry.audit(
-                            new EntryMapper.Audit(
+                    journal.audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     actor.issuer(),
                                     actor.subject(),
@@ -73,7 +73,7 @@ public final class WhitelistApplicationLifecycle {
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
             require(
-                    entry.notify(
+                    journal.publish(
                             event,
                             recipient,
                             action.equals("WHITELIST_APPLICATION_SUBMITTED")

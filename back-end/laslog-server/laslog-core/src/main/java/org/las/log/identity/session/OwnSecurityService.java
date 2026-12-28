@@ -1,18 +1,19 @@
 package org.las.log.identity.session;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.PlatformAuthority;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper;
-import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -33,7 +34,16 @@ public final class OwnSecurityService {
 
     public record Account(String serviceAccess, String relationship, String platformAccess) {}
 
-    public record Identity(String mode, UUID identityUuid, Instant linkedAt) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Identity(
+            String mode,
+            UUID identityUuid,
+            Instant linkedAt,
+            UUID linkRef,
+            String gameName,
+            boolean defaultDisplay,
+            Instant lastObservedAt,
+            Long playtimeSeconds) {}
 
     public record Identities(
             Instant observedAt, Account account, List<Identity> items, String nextCursor) {}
@@ -50,10 +60,11 @@ public final class OwnSecurityService {
     public record EndResult(Ended data, UUID targetLogin) {}
 
     private record Context(
-            SessionRow login, EntryMapper.Principal principal, EntryMapper.Profile profile) {}
+            LoginFacts login, EntrySubjects.Principal principal, EntrySubjects.Profile profile) {}
 
     private final OwnSecurityMapper mapper;
-    private final EntryMapper entry;
+    private final OwnMinecraftIdentities minecraft;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final TimeAuthority time;
@@ -63,13 +74,15 @@ public final class OwnSecurityService {
 
     public OwnSecurityService(
             OwnSecurityMapper mapper,
-            EntryMapper entry,
+            OwnMinecraftIdentities minecraft,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
             ProtectedCursor cursors,
             String issuer) {
         this.mapper = mapper;
+        this.minecraft = minecraft;
         this.entry = entry;
         this.sessions = sessions;
         this.access = access;
@@ -79,9 +92,23 @@ public final class OwnSecurityService {
         this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);
     }
 
+    /** An opaque management reference is only a precondition, never a login credential. */
+    public void requireBrowserReference(EntryActor actor, UUID expected) {
+        if (expected == null) return;
+        if (!expected.equals(browserReference(actor)))
+            throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+    }
+
+    public UUID browserReference(EntryActor actor) {
+        var row = mapper.browser(actor.login().loginId());
+        if (row == null || !row.state().equals("ACTIVE"))
+            throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+        return row.sessionRef();
+    }
+
     public Browsers browsers(EntryActor actor, Integer requested, String cursor) {
         int limit = limit(requested);
-        return read(
+        return withOwnAuthority(
                 actor,
                 "session.self.manage",
                 context -> {
@@ -129,7 +156,7 @@ public final class OwnSecurityService {
 
     public Identities identities(EntryActor actor, Integer requested, String cursor) {
         int limit = limit(requested);
-        return read(
+        return withOwnAuthority(
                 actor,
                 "minecraft.identity_link.self.manage",
                 context -> {
@@ -137,7 +164,7 @@ public final class OwnSecurityService {
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
                     var rows =
-                            mapper.links(
+                            minecraft.bindings(
                                     context.principal().id(),
                                     lastTime(page),
                                     page.lastId(),
@@ -148,7 +175,7 @@ public final class OwnSecurityService {
                         var last = rows.getLast();
                         next =
                                 cursors.next(
-                                        binding, page, last.createdAt().toString(), last.linkId());
+                                        binding, page, last.linkedAt().toString(), last.linkRef());
                     }
                     return new Identities(
                             now(),
@@ -162,9 +189,32 @@ public final class OwnSecurityService {
                                                     new Identity(
                                                             row.mode(),
                                                             row.identityUuid(),
-                                                            row.createdAt()))
+                                                            row.linkedAt(),
+                                                            row.linkRef(),
+                                                            row.gameName(),
+                                                            row.defaultDisplay(),
+                                                            row.lastObservedAt(),
+                                                            row.playtimeSeconds()))
                                     .toList(),
                             next);
+                });
+    }
+
+    public List<OwnMinecraftIdentities.DisplayBinding> workspaceIdentities(EntryActor actor) {
+        return withOwnAuthority(
+                actor,
+                "minecraft.identity_link.self.manage",
+                context -> minecraft.workspaceBindings(context.principal().id()));
+    }
+
+    public void chooseMinecraftDefault(EntryActor actor, UUID linkRef) {
+        withOwnAuthority(
+                actor,
+                "minecraft.identity_link.self.manage",
+                context -> {
+                    if (!minecraft.chooseDefault(context.principal().id(), linkRef))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return null;
                 });
     }
 
@@ -260,7 +310,7 @@ public final class OwnSecurityService {
                                     UUID receipt = BusinessIds.at(at);
                                     require(
                                             entry.audit(
-                                                    new EntryMapper.Audit(
+                                                    new PlatformJournal.Audit(
                                                             BusinessIds.at(at),
                                                             issuer,
                                                             actor.subject(),
@@ -297,8 +347,8 @@ public final class OwnSecurityService {
         return observed == null ? command.get() : access.withCurrent(observed, command);
     }
 
-    private <T> T read(EntryActor actor, String capability, Function<Context, T> work) {
-        java.util.function.BiFunction<SessionRow, Instant, T> operation =
+    private <T> T withOwnAuthority(EntryActor actor, String capability, Function<Context, T> work) {
+        java.util.function.BiFunction<LoginFacts, Instant, T> operation =
                 (login, deadline) -> {
                     var context = authority(actor, login, null, capability);
                     T result = work.apply(context);
@@ -320,7 +370,7 @@ public final class OwnSecurityService {
     }
 
     private Context authority(
-            EntryActor actor, SessionRow login, SsoAccessObservation observed, String capability) {
+            EntryActor actor, LoginFacts login, SsoAccessObservation observed, String capability) {
         if (!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))
             throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
         if (observed != null

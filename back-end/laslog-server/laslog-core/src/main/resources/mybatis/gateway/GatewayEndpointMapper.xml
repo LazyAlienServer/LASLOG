@@ -7,6 +7,23 @@
         <arg column="port" javaType="_int"/><arg column="present" javaType="_boolean"/><arg column="revision" javaType="_long"/>
         <arg column="bound_server" javaType="java.util.UUID"/><arg column="updated_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
+    <resultMap id="serverBinding" type="org.las.log.gateway.infrastructure.GatewayEndpointMapper$ServerBinding">
+        <constructor>
+            <arg column="gateway_id" javaType="java.util.UUID"/>
+            <arg column="gateway_name" javaType="java.lang.String"/>
+            <arg column="server_name" javaType="java.lang.String"/>
+            <arg column="present" javaType="_boolean"/>
+            <arg column="revision" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <select id="serverBindings" resultMap="serverBinding" useCache="false">
+        SELECT e.gateway_id, g.name AS gateway_name, e.server_name, e.present, e.revision
+        FROM laslog.gateway_endpoints e
+        JOIN laslog.gateway_service_principals g ON g.gateway_id = e.gateway_id
+        WHERE e.bound_server = #{server} AND g.state = 'ACTIVE'
+        ORDER BY e.gateway_id, e.server_name COLLATE "C"
+        LIMIT 101
+    </select>
     <select id="list" resultMap="endpoint" useCache="false">SELECT * FROM laslog.gateway_endpoints WHERE gateway_id=#{gateway} ORDER BY server_name LIMIT 101</select>
     <select id="get" resultMap="endpoint" useCache="false">SELECT * FROM laslog.gateway_endpoints WHERE gateway_id=#{gateway} AND server_name=#{name}</select>
     <select id="lock" resultMap="endpoint" useCache="false" flushCache="true">SELECT * FROM laslog.gateway_endpoints WHERE gateway_id=#{gateway} AND server_name=#{name} FOR SHARE</select>

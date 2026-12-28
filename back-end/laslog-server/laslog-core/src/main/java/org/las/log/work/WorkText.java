@@ -1,7 +1,7 @@
 package org.las.log.work;
 
 import org.las.log.api.*;
-import org.las.log.server.ServerText;
+import org.las.log.api.text.InputText;
 
 /** Text validation only; opaque uploaded bytes never pass through these rules. */
 public final class WorkText {
@@ -14,13 +14,13 @@ public final class WorkText {
     public String title(String value) {
         if (value != null && value.codePoints().anyMatch(cp -> cp == 0x2028 || cp == 0x2029))
             invalid();
-        String title = ServerText.text(value, limits.titleMaxCodepoints(), true, false);
+        String title = InputText.text(value, limits.titleMaxCodepoints(), true, false);
         if (blank(title)) invalid();
         return title;
     }
 
     public String summary(String value) {
-        String summary = ServerText.text(value, limits.summaryMaxCodepoints(), false, true);
+        String summary = InputText.text(value, limits.summaryMaxCodepoints(), false, true);
         return blank(summary) ? null : summary;
     }
 
@@ -34,26 +34,6 @@ public final class WorkText {
                         .anyMatch(cp -> Character.isISOControl(cp) && cp != '\n' && cp != '\t'))
             invalid();
         return blank(normalized) ? null : normalized;
-    }
-
-    public String fileName(String value) {
-        if (value == null) invalid();
-        unicode(value);
-        int length = value.codePointCount(0, value.length());
-        if (length < 1
-                || length > 255
-                || value.equals(".")
-                || value.equals("..")
-                || value.endsWith(" ")
-                || value.endsWith(".")
-                || value.codePoints()
-                        .anyMatch(
-                                cp ->
-                                        Character.isISOControl(cp)
-                                                || cp == 0x2028
-                                                || cp == 0x2029
-                                                || "<>:\"/\\|?*".indexOf(cp) >= 0)) invalid();
-        return value;
     }
 
     private static void unicode(String value) {

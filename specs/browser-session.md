@@ -4,6 +4,8 @@
 
 Enabling browser login (`laslog.sso.enabled=true`) enables independent browser sessions and session revocation sync. The sync automatically matches the registered issuer and recipient using `laslog.sso.issuer` and `laslog.sso.client-id`. There is no operator-selectable SDK session mode. LASLOG binds a new OIDC login to the verified issuer, recipient, subject, `sid`, epoch, browser and LASLOG process generation. The initial signed participation must cover the login's full absolute lifetime. An old cookie, a successful callback alone, an OAuth access or refresh token or another login cannot establish, extend or restore this login. LASLOG does not retain those OAuth credentials for continued use or refresh them; it only cleans up known OAuth results. Resource-oriented OAuth clients keep their own token requirements.
 
+Successful authenticated `GET /api/auth/session` and `GET /api/v1/entry-state` responses include `X-Laslog-Login-Context`: an opaque comparison marker for this login, distinct from the browser-session management reference and stable through password verification within the same login. The logout UI keeps it only in page memory and includes one header value on `GET /api/auth/csrf` when preparing logout. The server returns its own marker only on an exact match for the admitted login; missing, mismatched or duplicate values do not change the ordinary CSRF response. Anonymous snapshots and rejected requests do not disclose the marker. It is not an identifier accepted for authentication or authorization, and it does not replace the masked proof or exact Origin on the top-level logout POST.
+
 ## Activity and deadlines
 
 When a request authenticates as an established browser login, it counts for that exact login, including reads, session queries, polling, prefetch and automatic refresh. A later authorization denial, validation failure or business rollback does not undo that activity. Anonymous requests, pre-authentication Origin/CSRF rejection, static assets, public health endpoints, service identities and background jobs do not count. Callback binding checks and business commit checks are not additional activity. No new client signal or keepalive endpoint is required.
@@ -13,6 +15,8 @@ Admission checks the original generation, identity, binding, revocation fence an
 ## Security state and authorization
 
 **Caller and subject checks are separate.** `GET /api/v1/people` and `GET /api/v1/profiles/{selector}` require eligible members who have completed setup. Visitors cannot use community avatar URLs to bypass that rule. Only the individual detail of an eligible member discloses QQ. `GET /api/v1/admin/people` never returns QQ; `POST /api/v1/admin/members/{principalId}/contact` is a separate governance operation. [Local disclosure rules (Chinese)](zh-CN/platform/profile-contract.md) apply to the subject without a per-person SSO lookup.
+
+The community list opts into numbered paging with `page`; its exact total counts only profiles visible to the caller after filtering. Numbered rows omit biography, contact and game bindings; authorized member rows may include the existing activity summary, but visitor rows never do. Without `page`, existing cursor consumers keep their response and disclosure rules. Governance and scoped candidate lists remain cursor-only.
 
 | Operation | Authority |
 | --- | --- |

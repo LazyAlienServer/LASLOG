@@ -92,6 +92,22 @@ const { busy, error, command, receipt, confirmed, retryConfirmed, run, clearComm
     lookupError: '原设置回执尚不可读，不代表未提交；没有新命令。',
   })
 
+const impact = useOperationImpact(() => {
+  if (props.disabled || command.value || action.value !== 'ARCHIVE' || props.checked.lifecycle !== 'ACTIVE') return null
+  const { projectId, managementVersion, ownerSetVersion } = props.checked
+  return {
+    action: props.intervention ? 'PROJECT_ARCHIVE_INTERVENTION' : 'PROJECT_ARCHIVE',
+    scopeId: projectId, targetId: projectId, versions: [managementVersion, ownerSetVersion],
+    intent: `${context.value}:${reason.value}`,
+  }
+}, () => { confirmed.value = false })
+
+async function submitChecked() {
+  if (busy.value || !confirmed.value || props.disabled || command.value) return
+  if (action.value === 'ARCHIVE' && !await impact.verify()) return
+  if (confirmed.value) submit()
+}
+
 function clearInspection() {
   visibility.value = null
   admission.value = null
@@ -188,7 +204,7 @@ onBeforeUnmount(clear)
     <form
       v-if="!command && ((action === 'VISIBILITY' && visibility) || (action === 'ADMISSION' && admission) || action === 'ARCHIVE' || action === 'RESTORE')"
       class="entry-confirm"
-      @submit.prevent="submit()"
+      @submit.prevent="submitChecked"
     >
       <template v-if="visibility && action === 'VISIBILITY'">
         <p>原可见性 {{ visibility.visibility }} · 版本 {{ visibility.managementVersion }}</p>
@@ -203,11 +219,19 @@ onBeforeUnmount(clear)
         <label class="checkbox-label">
           <input v-model="enabled" type="checkbox" :disabled="busy || disabled" />开启所选项目访客内容准入</label>
       </template>
-      <p v-if="action === 'ARCHIVE'">归档只读、保原可见性，不启动30天删除倒计时。</p>
+      <OperationImpact
+        v-if="action === 'ARCHIVE'"
+        inspectable
+        :items="impact.reading.value?.items"
+        :status="impact.status.value"
+        :pending="impact.pending.value"
+        :disabled="busy || disabled"
+        @inspect="impact.inspect"
+      />
       <p v-if="action === 'RESTORE'">恢复不新增成员或授权，独立暂停与删除执行状态仍由服务端检查。</p>
       <label class="checkbox-label">
-        <input v-model="confirmed" type="checkbox" :disabled="busy || disabled" />确认对已检查版本执行所选设置，理解扩大受众／访客双门槛或归档影响。</label>
-      <button class="button secondary" :disabled="busy || disabled || !confirmed">明确提交负责人项目设置</button>
+        <input v-model="confirmed" type="checkbox" :disabled="busy || disabled || (action === 'ARCHIVE' && (!impact.ready.value || impact.pending.value))" />确认对已检查版本执行所选设置，理解扩大受众／访客双门槛或归档影响。</label>
+      <button class="button secondary" :disabled="busy || disabled || !confirmed || impact.pending.value">明确提交负责人项目设置</button>
     </form>
     <div v-if="command" class="entry-confirm">
       <p>保留原设置命令 {{ command.action }}，只在内存。</p>

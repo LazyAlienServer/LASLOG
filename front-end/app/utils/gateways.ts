@@ -45,6 +45,28 @@ export interface GatewayDetail extends GatewaySummary { credentialGeneration: st
 export interface GatewayIssued { gatewayId: string, revision: string, credentialGeneration: string, credential: string | null, repeated: boolean }
 const decimal = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 
+export interface ServerGatewayBindings {
+  items: { gatewayId: string, gatewayName: string, endpointName: string, present: boolean, revision: string }[]
+  hasMore: boolean
+}
+
+export function fetchServerGatewayBindings(serverId: string): Promise<ServerGatewayBindings> {
+  if (!uuid.test(serverId)) throw new Error('Invalid business server')
+  return requestJson(`/api/v1/admin/servers/${serverId}/gateway-bindings`, decodeEnvelope((value) => {
+    if (!isRecord(value) || value.serverId !== serverId || !Array.isArray(value.items) || value.items.length > 100
+      || typeof value.hasMore !== 'boolean' || (value.hasMore && value.items.length !== 100)) throw new Error('Invalid server binding summary')
+    const items = value.items.map((row) => {
+      if (!isRecord(row) || typeof row.gatewayId !== 'string' || !uuid.test(row.gatewayId)
+        || typeof row.gatewayName !== 'string' || normalizeServerText(row.gatewayName, 64, true, false) !== row.gatewayName
+        || typeof row.endpointName !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(row.endpointName)
+        || typeof row.present !== 'boolean' || !decimal(row.revision)) throw new Error('Invalid server binding')
+      return { gatewayId: row.gatewayId, gatewayName: row.gatewayName, endpointName: row.endpointName, present: row.present, revision: row.revision }
+    })
+    if (new Set(items.map(row => `${row.gatewayId}:${row.endpointName}`)).size !== items.length) throw new Error('Duplicate server binding')
+    return { items, hasMore: value.hasMore }
+  }))
+}
+
 function gatewayPath(id: string) {
   if (!uuid.test(id)) throw new Error('Invalid gateway')
   return `/api/v1/admin/gateways/${id}`

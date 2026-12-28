@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.retention.infrastructure.AuditTrailMapper">
+  <resultMap id="event" type="org.las.log.platform.retention.infrastructure.AuditTrailMapper$Row"><constructor>
+    <arg column="event_id" javaType="java.util.UUID"/><arg column="occurred_at" javaType="java.time.Instant"/>
+    <arg column="actor_kind" javaType="String"/><arg column="actor_id" javaType="java.util.UUID"/>
+    <arg column="action" javaType="String"/><arg column="target_id" javaType="java.util.UUID"/>
+    <arg column="target_member_suppressed" javaType="_boolean"/>
+    <arg column="outcome" javaType="String"/><arg column="request_id" javaType="String"/>
+    <arg column="retain_until" javaType="java.time.Instant"/>
+  </constructor></resultMap>
+  <sql id="selectMetadata">
+    event_id,occurred_at,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,request_id,retain_until
+  </sql>
+  <sql id="publicMetadata">
+    SELECT a.event_id,a.occurred_at,a.actor_kind,p.principal_id AS actor_id,
+           a.action,a.target_id,laslog.profile_is_suppressed(a.target_id) AS target_member_suppressed,
+           a.outcome,a.request_id,a.retain_until FROM selected a
+    LEFT JOIN LATERAL (
+      SELECT p.principal_id FROM laslog.platform_principals p
+      WHERE a.actor_kind='HUMAN' AND p.issuer=a.actor_issuer AND p.subject=a.actor_subject
+        AND NOT laslog.profile_is_suppressed(p.principal_id)
+      LIMIT 1
+    ) p ON true
+  </sql>
+  <select id="window" resultMap="event" useCache="false">
+    WITH selected AS MATERIALIZED (
+      SELECT <include refid="selectMetadata"/> FROM laslog.platform_audit_events
+      WHERE occurred_at&gt;=#{from} AND occurred_at&lt;#{until}
+      <if test="action != null">AND action=#{action}</if>
+      <if test="afterTime != null">AND (occurred_at,event_id)&lt;(#{afterTime},#{afterId})</if>
+      ORDER BY occurred_at DESC,event_id DESC LIMIT #{size}
+    )
+    <include refid="publicMetadata"/> ORDER BY a.occurred_at DESC,a.event_id DESC
+  </select>
+  <resultMap id="recent" type="org.las.log.platform.retention.infrastructure.AuditTrailMapper$RecentRow"><constructor>
+    <arg column="event_id" javaType="java.util.UUID"/><arg column="occurred_at" javaType="java.time.Instant"/>
+    <arg column="action" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/>
+    <arg column="retain_until" javaType="java.time.Instant"/>
+  </constructor></resultMap>
+  <!-- Buffer this bounded window once; the owner can stop mapping without resuming a portal. -->
+  <select id="recent" resultMap="recent" useCache="false" resultSetType="FORWARD_ONLY" fetchSize="0">
+    SELECT event_id,occurred_at,action,outcome,retain_until FROM laslog.platform_audit_events
+    WHERE occurred_at&gt;=#{from} AND occurred_at&lt;#{until} AND retain_until&gt;#{until}
+    ORDER BY occurred_at DESC,event_id DESC LIMIT #{size}
+  </select>
+  <select id="event" resultMap="event" useCache="false">
+    WITH selected AS MATERIALIZED (
+      SELECT <include refid="selectMetadata"/> FROM laslog.platform_audit_events
+      WHERE event_id=#{id} AND retain_until&gt;#{now}
+    )
+    <include refid="publicMetadata"/>
+  </select>
+</mapper>

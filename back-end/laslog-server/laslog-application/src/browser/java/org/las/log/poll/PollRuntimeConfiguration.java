@@ -1,14 +1,22 @@
 package org.las.log.poll;
 
-import org.las.log.announcement.AnnouncementText;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinText;
+import org.las.log.platform.ContentCommandAudit;
+import org.las.log.platform.PlatformGate;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceMentions;
 import org.las.log.server.*;
 import org.las.log.server.infrastructure.*;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 
@@ -26,19 +34,17 @@ public class PollRuntimeConfiguration {
     PollAuthority pollAuthority(
             PollMapper polls,
             ProjectAuthority projects,
-            ProjectMapper projectRows,
-            ProjectMembershipMapper members,
+            ProjectContentAccess content,
             ServerAuthority servers,
-            ServerMapper serverRows,
-            WhitelistSupportMapper support,
+            ServerScopes serverRows,
+            WhitelistSupport support,
             BanPolicy bans,
             TimeAuthority time,
             ObjectProvider<VisitorAssignmentService> visitors) {
         return new PollAuthority(
                 polls,
                 projects,
-                projectRows,
-                members,
+                content,
                 servers,
                 serverRows,
                 support,
@@ -53,45 +59,91 @@ public class PollRuntimeConfiguration {
     }
 
     @Bean
-    PollService pollService(
-            WorkAccess access,
+    PollBallotQueries pollBallotQueries(
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
             PollResults results,
-            EntryMapper entry,
-            TimeAuthority time,
-            AnnouncementText text,
-            WorkCommands audit,
-            org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts,
             org.las.log.api.pagination.ProtectedCursor cursors,
-            ProjectMembershipMapper projects) {
+            TimeAuthority time) {
+        return new PollBallotQueries(access, authority, polls, results, cursors, time);
+    }
+
+    @Bean
+    PollOperations pollOperations(
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            PlatformJournal journal,
+            org.las.log.authorization.AuthorizationSubjects facts,
+            ProjectContentAccess projects,
+            TimeAuthority time) {
+        return new PollOperations(access, authority, polls, journal, facts, projects, time);
+    }
+
+    @Bean
+    PollBallotCommands pollBallotCommands(
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            TimeAuthority time,
+            ContentCommandAudit audit,
+            PollOperations operations) {
+        return new PollBallotCommands(access, authority, polls, time, audit, operations);
+    }
+
+    @Bean
+    PollService pollService(
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            PlatformJournal entry,
+            TimeAuthority time,
+            BulletinText text,
+            ContentCommandAudit audit,
+            PollOperations operations,
+            org.las.log.api.pagination.ProtectedCursor cursors,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            @Qualifier("pollReferenceOwner")
+                    ReferenceMentions.PublicationAudience referenceReaders) {
         return new PollService(
-                access, authority, polls, results, entry, time, text, audit, facts, cursors,
-                projects);
+                access,
+                authority,
+                polls,
+                entry,
+                time,
+                text,
+                audit,
+                operations,
+                cursors,
+                references,
+                mentions,
+                referenceReaders);
     }
 
     @Bean
     PollMaintenance pollMaintenance(
             PollMapper polls,
-            EntryMapper entry,
+            PlatformGate entry,
             TimeAuthority time,
             org.springframework.transaction.PlatformTransactionManager transactions,
-            PollService service) {
-        return new PollMaintenance(polls, entry, time, transactions, service::normalClosure);
+            PlatformJournal journal) {
+        return new PollMaintenance(polls, entry, time, transactions, journal);
     }
 
     @Bean
     PollFileService pollFiles(
-            WorkAccess access,
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
             PollFileMapper files,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            org.las.log.announcement.AnnouncementFileType types,
-            WorkText names,
-            PollService commands,
-            WorkCommands failures) {
+            org.las.log.bulletin.BulletinAttachmentType types,
+            PollService representations,
+            PollOperations operations,
+            ContentCommandAudit failures) {
         return new PollFileService(
                 access,
                 authority,
@@ -100,8 +152,8 @@ public class PollRuntimeConfiguration {
                 store,
                 coordinator,
                 types,
-                names,
-                commands,
+                representations,
+                operations,
                 failures);
     }
 }

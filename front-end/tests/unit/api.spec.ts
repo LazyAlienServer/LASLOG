@@ -35,6 +35,39 @@ describe('browser API transport', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it('accepts strong representation hashes only in content commands', async () => {
+    const tag = '"' + 'ab'.repeat(32) + '"'
+    const options = { method: 'PUT' as const, csrf: { headerName: 'X-CSRF-TOKEN', token: 'fixture-proof' }, headers: { 'If-Match': tag } }
+    const fetcher = vi.fn(async (_path: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get('If-Match')).toBe(tag)
+      return new Response('{"data":true}', { headers: { 'Content-Type': 'application/json' } })
+    })
+    for (const path of ['/api/v1/announcements/id/commands', '/api/v1/platform/polls/id/interventions/commands']) {
+      await requestJson(path, decodeEnvelope(value => value), options, fetcher)
+    }
+    await expect(requestJson('/api/v1/me/profile', value => value, options, fetcher)).rejects.toThrow('Invalid expected version')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+  it('sends a post revision only to the matching post and pin endpoint', async () => {
+    const project = '019a0000-0000-7000-8000-000000000071'
+    const post = '019a0000-0000-7000-8000-000000000072'
+    const base = `/api/v1/projects/${project}/posts`
+    const tag = `"post-${post}-9223372036854775807"`
+    const options = { method: 'PUT' as const, csrf: { headerName: 'X-CSRF-TOKEN', token: 'fixture-proof' }, headers: { 'If-Match': tag } }
+    const fetcher = vi.fn(async (_path: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get('If-Match')).toBe(tag)
+      return new Response('{"data":true}', { headers: { 'Content-Type': 'application/json' } })
+    })
+    await requestJson(`${base}/${post}/pin`, decodeEnvelope(value => value), options, fetcher)
+    for (const path of [`${base}/${project}`, `${base}/${post}/like`, '/api/v1/me/profile']) {
+      await expect(requestJson(path, value => value, options, fetcher)).rejects.toThrow('Invalid expected version')
+    }
+    await expect(requestJson(`${base}/${post}`, value => value, {
+      ...options, headers: { 'If-Match': `"post-${post}-9223372036854775808"` },
+    }, fetcher)).rejects.toThrow('Invalid expected version')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('only sends bounded strong If-Match and passes response metadata to versioned decoders', async () => {
     const fetcher = vi.fn(async (_path: string, init: RequestInit) => {
       expect(new Headers(init.headers).get('If-Match')).toBe('"v9007199254740993"')

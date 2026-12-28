@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { normalizeServerLinks, normalizeServerText, validServerAppointment, validServerReason } from '~/utils/servers'
-import type { ServerDetail, ServerLink, ServerRole } from '~/utils/servers'
+import { normalizeConnectionAddress, normalizeServerDisplayFields, normalizeServerLinks, normalizeServerText, validServerAppointment, validServerReason } from '~/utils/servers'
+import type { ManagedServerDetail, ServerDetail, ServerDisplayField, ServerLink, ServerPresentationSettings, ServerRole } from '~/utils/servers'
 
 const props = defineProps<{
-  checked: ServerDetail | null
+  checked: ManagedServerDetail | null
   roles: ServerRole[]
+  initialAssignment: string
   platform: boolean
   busy: boolean
   visible: boolean
@@ -13,15 +14,26 @@ const emit = defineEmits<{
   edited: []
   edit: [operation: 'PROFILE' | 'RULES' | 'LINKS', name: string, summary: string, rules: string, links: ServerLink[]]
   intake: [intake: ServerDetail['intake'], reason: string]
+  presentation: [settings: ServerPresentationSettings]
   role: [principal: string, expires: string, reason: string, assignment: string | null]
 }>()
 
-const operation = ref<'PROFILE' | 'RULES' | 'LINKS' | 'INTAKE' | 'ASSIGN' | 'REVOKE'>('PROFILE')
+const operation = ref<'PROFILE' | 'PRESENTATION' | 'RULES' | 'LINKS' | 'INTAKE' | 'ASSIGN' | 'REVOKE'>('PROFILE')
 const intake = ref<'OPEN' | 'PAUSED'>('PAUSED')
 const name = ref('')
 const summary = ref('')
 const rules = ref('')
 const links = ref<ServerLink[]>([])
+const override = ref(false)
+const address = ref('')
+const fields = ref<ServerDisplayField[]>([])
+function moveField(index: number, step: -1 | 1) {
+  const target = index + step
+  if (props.busy || target < 0 || target >= fields.value.length) return
+  const row = fields.value[index]!
+  fields.value[index] = fields.value[target]!
+  fields.value[target] = row
+}
 const principal = ref('')
 const expires = ref('')
 const reason = ref('')
@@ -36,6 +48,9 @@ const validDraft = computed(() => {
     if (operation.value === 'PROFILE') {
       normalizeServerText(name.value, 64, true, false)
       normalizeServerText(summary.value, 500, false, true)
+    } else if (operation.value === 'PRESENTATION') {
+      normalizeConnectionAddress(override.value ? address.value : null)
+      normalizeServerDisplayFields(fields.value)
     } else if (operation.value === 'RULES') normalizeServerText(rules.value, 10000, true, true)
     else if (operation.value === 'LINKS') normalizeServerLinks(links.value)
     else if (!validServerReason(reason.value)) return false
@@ -57,6 +72,7 @@ function save() {
     const row = selectedRole.value
     if (row) emit('role', row.principalId, '', reason.value, row.assignmentId)
   } else if (operation.value === 'INTAKE') emit('intake', intake.value, reason.value)
+  else if (operation.value === 'PRESENTATION') emit('presentation', { connectionAddressOverride: override.value ? address.value : null, displayFields: fields.value })
   else emit('edit', operation.value, name.value, summary.value, rules.value, links.value)
 }
 
@@ -71,11 +87,21 @@ watch(() => props.checked, detail => {
   rules.value = detail.rules ?? ''
   intake.value = detail.intake
   links.value = detail.links.map(row => ({ ...row }))
+  override.value = detail.presentation.connectionAddressOverride !== null
+  address.value = detail.presentation.connectionAddressOverride ?? ''
+  fields.value = detail.presentation.displayFields.map(row => ({ ...row }))
   refreshing = false
 }, { immediate: true })
 
+watch(() => props.roles, roles => {
+  if (props.platform && props.initialAssignment && roles.some(row => row.assignmentId === props.initialAssignment && row.state === 'ACTIVE')) {
+    operation.value = 'REVOKE'
+    assignment.value = props.initialAssignment
+  }
+})
+
 watch(
-  [operation, name, summary, rules, links, principal, expires, reason, assignment, intake],
+  [operation, name, summary, rules, links, principal, expires, reason, assignment, intake, override, address, fields],
   () => {
     confirmed.value = false
     if (!refreshing) emit('edited')
@@ -93,6 +119,7 @@ watch(
       <option value="RULES">发布新规则版本</option>
       <option value="LINKS">替换资源链接</option>
       <option value="INTAKE">切换申请入口</option>
+      <option value="PRESENTATION">设置连接地址与展示字段</option>
       <option v-if="platform" value="ASSIGN">任命固定服务器管理员</option>
       <option v-if="platform" value="REVOKE">撤销固定服务器管理员</option>
     </select>
@@ -101,6 +128,30 @@ watch(
       <input id="server-name" v-model="name" :disabled="busy" autocomplete="off" />
       <label for="server-summary">服务器简介（可选，500字符）</label>
       <textarea id="server-summary" v-model="summary" :disabled="busy" rows="3" />
+    </template>
+    <template v-else-if="operation === 'PRESENTATION'">
+      <label class="checkbox-label">
+        <input v-model="override" type="checkbox" :disabled="busy" />为此服指定独立的公开连接地址
+      </label>
+      <p id="server-address-help">未指定则继承平台默认地址。只填玩家在 Minecraft 中使用的主机名或 IP，可带端口；不要填网址或内部网关端点。</p>
+      <template v-if="override">
+        <label for="server-address">玩家连接地址</label>
+        <input id="server-address" v-model="address" :disabled="busy" aria-describedby="server-address-help" required autocomplete="off" spellcheck="false" />
+      </template>
+      <p>最多 6 个纯文本展示字段，按此处顺序展示。名称最多 64 字符且不能重复，内容最多 256 字符。</p>
+      <fieldset v-for="(field, index) in fields" :key="index" class="server-link-editor">
+        <legend>展示字段 {{ index + 1 }}</legend>
+        <label :for="`server-field-label-${index}`">字段名称</label>
+        <input :id="`server-field-label-${index}`" v-model="field.label" :disabled="busy" required autocomplete="off" />
+        <label :for="`server-field-value-${index}`">字段内容</label>
+        <input :id="`server-field-value-${index}`" v-model="field.value" :disabled="busy" required autocomplete="off" />
+        <div class="actions">
+          <button type="button" class="button secondary" :disabled="busy || index === 0" :aria-label="`上移展示字段 ${index + 1}`" @click="moveField(index, -1)">上移</button>
+          <button type="button" class="button secondary" :disabled="busy || index === fields.length - 1" :aria-label="`下移展示字段 ${index + 1}`" @click="moveField(index, 1)">下移</button>
+          <button type="button" class="button secondary" :disabled="busy" @click="fields.splice(index, 1)">移除展示字段 {{ index + 1 }}</button>
+        </div>
+      </fieldset>
+      <button type="button" class="button secondary" :disabled="busy || fields.length >= 6" @click="fields.push({ label: '', value: '' })">添加展示字段</button>
     </template>
     <template v-else-if="operation === 'RULES'">
       <label for="server-rules">新规则正文（纯文本，10000字符）</label>
@@ -168,7 +219,7 @@ watch(
       <label for="server-role-reason">管理员任免原因（最多512字符）</label>
       <input id="server-role-reason" v-model="reason" :disabled="busy" autocomplete="off" />
     </template>
-    <p v-if="!validDraft">请检查当前动作的字段、长度、安全链接、已知目标与有效期。</p>
+    <p v-if="!validDraft">{{ operation === 'PRESENTATION' ? '请检查连接地址、字段长度与重复名称，然后重新确认。' : '请检查当前动作的字段、长度、安全链接、已知目标与有效期。' }}</p>
     <label class="checkbox-label">
       <input v-model="confirmed" type="checkbox" :disabled="busy || !checked || !validDraft" />确认将所选操作提交到已检查的服务器与版本。</label>
     <button
@@ -176,6 +227,7 @@ watch(
       :disabled="busy || !checked || checked.state !== 'ACTIVE' || !confirmed || !validDraft"
     >{{ risky ? '明确提交服务器管理员变更' : '明确保存服务器配置' }}</button>
   </form>
+  <ServerGatewayBindings v-if="visible && checked && platform" :key="checked.serverId" :server-id="checked.serverId" />
 </template>
 
 <style scoped>

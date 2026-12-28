@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', async ({ request }) => {
+test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', { tag: '@dev-fixture' }, async ({ request }) => {
   const response = await request.post('/api/v1/probe?target=A%2FB', {
     headers: { Cookie: 'fixture_cookie=transport-only' }, data: { confirmed: true },
   })
@@ -12,7 +13,7 @@ test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', a
   expect(response.headers()['cache-control']).toBe('no-store')
 })
 
-test('login, intermediate authorization and callback paths reach upstream intact', async ({ request }) => {
+test('login, intermediate authorization and callback paths reach upstream intact', { tag: '@dev-fixture' }, async ({ request }) => {
   const login = await request.get('/api/auth/login?returnTo=%2Fworkspace', { maxRedirects: 0 })
   expect(login.status()).toBe(302)
   expect(login.headers().location).toBe('/oauth2/authorization/las-sso?returnTo=%2Fworkspace')
@@ -22,14 +23,14 @@ test('login, intermediate authorization and callback paths reach upstream intact
   expect((await callback.json()).url).toBe('/login/oauth2/code/las-sso?code=fixture&state=fixture')
 })
 
-test('logout and back-channel POSTs keep exact protocol paths and form bytes', async ({ request }) => {
+test('logout and back-channel POSTs keep exact protocol paths and form bytes', { tag: '@dev-fixture' }, async ({ request }) => {
   for (const path of ['/api/auth/logout', '/api/auth/logout/global', '/internal/oidc/backchannel-logout']) {
     const response = await request.post(path, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: 'logout_token=fixture%2Bvalue' })
     expect(await response.json()).toMatchObject({ method: 'POST', url: path, body: 'logout_token=fixture%2Bvalue' })
   }
 })
 
-test('dependency failure blocks workspace without a false anonymous redirect', async ({ page }) => {
+test('dependency failure blocks workspace without a false anonymous redirect', { tag: '@dev-fixture' }, async ({ page }) => {
   await page.goto('/workspace')
   await expect(page.getByRole('heading', { name: '暂时无法确认登录状态' })).toBeVisible()
   await expect(page).toHaveURL(/\/workspace$/)
@@ -67,32 +68,50 @@ test('signed-out page alone does not assert logout completion', async ({ page })
   await expect(page.getByText('已成功退出', { exact: true })).toHaveCount(0)
 })
 
-test('logged-out protocol callback reaches BFF instead of SPA', async ({ request }) => {
+test('logged-out protocol callback reaches BFF instead of SPA', { tag: '@dev-fixture' }, async ({ request }) => {
   const response = await request.get('/logged-out?state=fixture-state')
   expect(await response.json()).toMatchObject({ url: '/logged-out?state=fixture-state' })
 })
 
-test('logout obtains a fresh masked proof and submits one top-level POST', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
+const logoutProof = 'fixture-proof-123456789012345678901234567890'
+const logoutContext = { 'X-Laslog-Login-Context': 'd3254809-8807-48df-b3be-8b849d233bc2' }
+async function countLogoutProofs(page: Page) {
+  const visitProof = 'fixture-foreground-visit-proof-1234567890'
+  let proofs = 0
+  await page.route('**/api/v1/me/foreground-visit', (route) => {
+    expect(route.request().headers()['x-csrf-token']).toBe(visitProof)
+    return route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/auth/csrf', (route) => {
+    // V93 requests its own no-referrer proof for a foreground visit.
+    const visit = !route.request().headers().referer
+    if (!visit) {
+      proofs++
+      expect(route.request().headers()['x-laslog-login-context']).toBe(logoutContext['X-Laslog-Login-Context'])
+    }
+    return route.fulfill({ headers: visit ? {} : logoutContext, json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: visit ? visitProof : logoutProof } })
+  })
+  return () => proofs
+}
+
+test('logout obtains a fresh masked proof and submits one top-level POST', async ({ page, baseURL }) => {
+  await page.route('**/api/auth/session', route => route.fulfill({ headers: logoutContext, json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
-  let proofs = 0
-  await page.route('**/api/auth/csrf', route => {
-    proofs++
-    return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
-  })
+  const proofs = await countLogoutProofs(page)
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ headers: logoutContext, json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/auth/logout') && request.method() === 'POST')
   await page.getByRole('button', { name: '退出此浏览器' }).click()
   const request = await submitted
   expect(request.isNavigationRequest()).toBe(true)
-  expect(request.headers().origin).toBe('http://127.0.0.1:13000')
-  expect(request.postData()).toBe('_csrf=fixture-proof-123456789012345678901234567890')
-  expect(proofs).toBe(1)
+  expect(request.headers().origin).toBe(new URL(baseURL!).origin)
+  expect(request.postData()).toBe(`_csrf=${logoutProof}`)
+  expect(proofs()).toBe(1)
 })
 
 test('CSRF dependency failure keeps identity and sends no logout', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
+  await page.route('**/api/auth/session', route => route.fulfill({ headers: logoutContext, json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHENTICATION_STATE_UNAVAILABLE' } } }))
@@ -107,22 +126,48 @@ test('CSRF dependency failure keeps identity and sends no logout', async ({ page
 })
 
 test('global logout requires explicit confirmation and retains redirect form semantics', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
+  await page.route('**/api/auth/session', route => route.fulfill({ headers: logoutContext, json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
-  let proofs = 0
-  await page.route('**/api/auth/csrf', route => {
-    proofs++
-    return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
-  })
+  const proofs = await countLogoutProofs(page)
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ headers: logoutContext, json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   await page.getByRole('button', { name: '退出 SSO 会话' }).click()
   await expect(page.getByText('将跳转至 SSO 结束当前 SSO 会话', { exact: false })).toBeVisible()
-  expect(proofs).toBe(0)
+  expect(proofs()).toBe(0)
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/auth/logout/global') && request.method() === 'POST')
   await page.getByRole('button', { name: '确认并前往 SSO' }).click()
-  expect((await submitted).isNavigationRequest()).toBe(true)
-  expect(proofs).toBe(1)
+  const request = await submitted
+  expect(request.isNavigationRequest()).toBe(true)
+  expect(request.postData()).toBe(`_csrf=${logoutProof}`)
+  expect(proofs()).toBe(1)
+})
+
+test('brand entrance follows a confirmed session and never offers a local password form', async ({ page }, testInfo) => {
+  let authenticated = false
+  await page.route('**/api/auth/session', route => route.fulfill({ json: authenticated
+    ? { authenticated: true, user: { sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture' } }
+    : { authenticated: false, user: null } }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'LAS LOG', exact: true })).toBeVisible()
+  const explore = page.getByRole('link', { name: '探索 LAS LOG' })
+  await expect(explore).toHaveAttribute('href', '/login')
+  await expect(page.getByRole('link', { name: '打开管理空间' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('brand-home.png') })
+  await explore.click()
+  await expect(page.getByRole('heading', { name: '账号验证' })).toBeVisible()
+  await expect(page.locator('input[type="password"]')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fworkspace&persist=true')
+  await page.screenshot({ path: testInfo.outputPath('brand-login.png') })
+  await page.getByRole('link', { name: '登录后接受邀请' }).click()
+  await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fonboarding&persist=true')
+  await page.setViewportSize({ width: 320, height: 620 })
+  await page.addStyleTag({ content: ':root { font-size: 24px; }' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  authenticated = true
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: '进入工作台' })).toHaveAttribute('href', '/workspace')
 })
 
 test('mobile/reduced-motion/large text keep content usable and keyboard skip works', async ({ page }, testInfo) => {
@@ -141,7 +186,7 @@ test('mobile/reduced-motion/large text keep content usable and keyboard skip wor
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('generated static SPA loads deep links and preserves API failures without HTML fallback', async ({ page, request }, testInfo) => {
+test('generated static SPA loads deep links and preserves API failures without HTML fallback', { tag: '@dev-fixture' }, async ({ page, request }, testInfo) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.setViewportSize({ width: 1440, height: 1000 })

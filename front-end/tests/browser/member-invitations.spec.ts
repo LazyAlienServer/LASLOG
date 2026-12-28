@@ -12,7 +12,9 @@ async function identity(page: Page, admin = false) {
 }
 async function signer(page: Page) {
   await identity(page, true); await page.route('**/api/v1/servers', route => route.fulfill({ json: { data: managedFixture() } })); await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: { ...serverFixture('3'), rulesVersion: '1', rules: 'Published rules' } }))
-  await page.goto('/admin/invitations'); await page.getByRole('button', { name: '读取可附加的受管服务器' }).click(); await page.getByRole('button', { name: '添加成员服务器权益' }).click(); await page.getByLabel('附加服务器 1', { exact: true }).selectOption(serverId); await page.getByRole('button', { name: '检查附加服务器 1', exact: true }).click(); await page.getByLabel('附加成员权益签发理由（必填，最多512字符）').fill('reason')
+  await page.goto('/admin/invitations')
+  await page.getByRole('checkbox', { name: '附带服务器权益', exact: true }).check()
+  await page.getByRole('button', { name: '读取可附加的受管服务器' }).click(); await page.getByRole('button', { name: '添加成员服务器权益' }).click(); await page.getByLabel('附加服务器 1', { exact: true }).selectOption(serverId); await page.getByRole('button', { name: '检查附加服务器 1', exact: true }).click(); await page.getByLabel('附加成员权益签发理由（必填，最多512字符）').fill('reason')
 }
 test('recipient explicitly accepts every attached current rule without general preview or automatic redemption', async ({ page }) => {
   await identity(page); let commands = 0; let preview = 0; const second = { ...memberOfferFixture(), serverId: replacementId, name: 'Second server', rulesId: replacementId }
@@ -67,10 +69,12 @@ test('a lost redemption reply is recovered by UUID and stale rules require a fre
   await page.getByRole('checkbox', { name: /确认以当前 SSO 账号/ }).check()
   await page.getByRole('button', { name: '确认兑换', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('如已提交兑换，请先读取本人回执')
+  await page.getByText('查看本人兑换回执与附带权益', { exact: true }).click()
   const reference = await page.getByLabel('邀请兑换回执引用').inputValue()
   expect(reference).toBe(memberInvitationId)
   await page.reload()
   await expect(page.getByLabel('邀请凭据', { exact: true })).toHaveValue('')
+  await page.getByText('查看本人兑换回执与附带权益', { exact: true }).click()
   await page.getByLabel('邀请兑换回执引用').fill(reference)
   const read = page.getByRole('button', { name: '读取本人邀请兑换回执' })
   const confirm = page.getByRole('checkbox', { name: '确认提交上述服务器规则变化' })
@@ -99,10 +103,17 @@ test('a lost redemption reply is recovered by UUID and stale rules require a fre
 })
 test('attached signing binds checked revisions, invalidates confirmation on changes and shows bearer only once', async ({ page }) => {
   let commands = 0; const keys: string[] = []; await page.route('**/api/v1/admin/invitations', route => { commands++; keys.push(route.request().headers()['idempotency-key']!); expect(route.request().postDataJSON()).toEqual({ kind: 'MEMBER_INVITATION', maxRedemptions: 1, lifetimeDays: 7, targetPrincipalId: null, serverEntitlements: [{ serverId, expiresAt: null, expectedServerRevision: '3' }], reason: 'reason', confirmed: true }); return route.fulfill({ json: { data: { invitationId: memberInvitationId, expiresAt: '2099-10-20T00:00:00Z', token: commands === 1 ? memberToken : null, repeated: commands > 1 } } }) })
-  await signer(page); const checkbox = page.getByRole('checkbox', { name: /确认封存这些成员服务器权益/ }); await checkbox.check(); await page.getByLabel('附加权益截止 1（可选，绝对UTC Z）').fill('2099-01-01T00:00:00Z'); await expect(checkbox).not.toBeChecked(); await page.getByLabel('附加权益截止 1（可选，绝对UTC Z）').fill(''); await checkbox.check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click(); await expect(page.getByLabel('附加成员邀请首次交付凭据')).toHaveValue(memberToken); await checkbox.check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click(); await expect(page.getByLabel('附加成员邀请首次交付凭据')).toHaveCount(0); expect(keys[0]).toBe(keys[1]); expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
+  await signer(page); const checkbox = page.getByRole('checkbox', { name: /确认封存这些成员服务器权益/ }); await checkbox.check(); await page.getByLabel('附加权益截止 1（可选，绝对UTC Z）').fill('2099-01-01T00:00:00Z'); await expect(checkbox).not.toBeChecked(); await page.getByLabel('附加权益截止 1（可选，绝对UTC Z）').fill(''); await checkbox.check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click()
+  await expect(page.getByLabel('一次性交付邀请码')).toHaveCount(0)
+  await page.getByRole('button', { name: '显示邀请码' }).click()
+  await expect(page.getByLabel('一次性交付邀请码')).toHaveValue(memberToken)
+  await checkbox.check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click()
+  await expect(page.getByText('原请求已签发；重复响应不再交付邀请码。', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: '显示邀请码' })).toHaveCount(0)
+  expect(keys[0]).toBe(keys[1]); expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
 })
 test('attached signing password refusal requires fresh server inspection and never runs on return', async ({ page }) => {
-  let commands = 0; await page.route('**/api/v1/admin/invitations', route => { commands++; return route.fulfill({ status: 403, json: { error: { code: 'RECENT_AUTHENTICATION_REQUIRED' } } }) }); await signer(page); await page.getByRole('checkbox', { name: /确认封存这些成员服务器权益/ }).check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click(); await expect(page.getByText('附带权益的成员邀请签发需要当前登录最近15分钟密码证据', { exact: false })).toBeVisible(); await expect(page.getByRole('button', { name: '明确签发附加成员权益邀请' })).toBeDisabled(); await page.reload(); await expect(page.getByRole('heading', { name: '附带服务器权益的成员邀请' })).toBeVisible(); expect(commands).toBe(1)
+  let commands = 0; await page.route('**/api/v1/admin/invitations', route => { commands++; return route.fulfill({ status: 403, json: { error: { code: 'RECENT_AUTHENTICATION_REQUIRED' } } }) }); await signer(page); await page.getByRole('checkbox', { name: /确认封存这些成员服务器权益/ }).check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click(); await expect(page.getByText('附带权益的成员邀请签发需要当前登录最近15分钟密码证据', { exact: false })).toBeVisible(); await expect(page.getByRole('button', { name: '明确签发附加成员权益邀请' })).toBeDisabled(); await page.reload(); await expect(page.getByRole('checkbox', { name: '附带服务器权益', exact: true })).not.toBeChecked(); expect(commands).toBe(1)
 })
 test('unavailable or stale offers cannot redeem and current plain rules stay escaped on mobile', async ({ page }) => {
   await identity(page); let available = false; let changed = false; let commands = 0; const literal = '<img src=x onerror="window.__memberRulesExecuted=true">'

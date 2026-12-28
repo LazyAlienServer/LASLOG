@@ -5,13 +5,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.PlatformAuthority;
 import org.las.log.gateway.execution.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /** Explicit self-only reduction. No recent-password gate and no administrator impersonation. */
@@ -39,7 +40,7 @@ public final class OwnConnectionEndService {
 
     private final OwnConnectionEndMapper mapper;
     private final GatewayLoginMapper login;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final TimeAuthority time;
@@ -48,7 +49,7 @@ public final class OwnConnectionEndService {
     public OwnConnectionEndService(
             OwnConnectionEndMapper mapper,
             GatewayLoginMapper login,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
@@ -122,7 +123,7 @@ public final class OwnConnectionEndService {
                     require(mapper.capture(operation, connection));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             issuer,
                                             actor.subject(),

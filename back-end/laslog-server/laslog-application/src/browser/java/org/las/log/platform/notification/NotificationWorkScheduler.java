@@ -1,23 +1,30 @@
 package org.las.log.platform.notification;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntUnaryOperator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
-/** Local DB-only delivery on an independent bounded thread; never delays revocation work. */
+/** One bounded, non-overlapping DB worker, independent of other workers and revocation. */
 public final class NotificationWorkScheduler implements SmartLifecycle, DisposableBean {
-    private final PlatformNotificationService service;
+    private static final Logger LOG = LoggerFactory.getLogger(NotificationWorkScheduler.class);
+
+    private final String lane;
+    private final IntUnaryOperator work;
     private final Duration interval;
     private final int batch;
     private final AtomicBoolean tick = new AtomicBoolean();
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile boolean running;
 
-    public NotificationWorkScheduler(
-            PlatformNotificationService service, Duration interval, int batch) {
-        this.service = service;
+    NotificationWorkScheduler(String lane, IntUnaryOperator work, Duration interval, int batch) {
+        this.lane = lane;
+        this.work = work;
         this.interval = interval;
         this.batch = batch;
     }
@@ -25,7 +32,7 @@ public final class NotificationWorkScheduler implements SmartLifecycle, Disposab
     public int runBatch() {
         if (!tick.compareAndSet(false, true)) return 0;
         try {
-            return service.deliverBatch(batch);
+            return work.applyAsInt(batch);
         } finally {
             tick.set(false);
         }
@@ -35,21 +42,14 @@ public final class NotificationWorkScheduler implements SmartLifecycle, Disposab
     public void start() {
         if (running) return;
         scheduler.setPoolSize(1);
-        scheduler.setThreadNamePrefix("laslog-notifications-");
+        scheduler.setThreadNamePrefix("laslog-" + lane + "-");
         scheduler.setWaitForTasksToCompleteOnShutdown(false);
+        scheduler.setErrorHandler(
+                failure ->
+                        LOG.warn("{} tick failed ({})", lane, failure.getClass().getSimpleName()));
         scheduler.initialize();
+        scheduler.scheduleWithFixedDelay(this::runBatch, Instant.now().plus(interval), interval);
         running = true;
-        scheduler.scheduleWithFixedDelay(
-                () -> {
-                    try {
-                        runBatch();
-                    } catch (RuntimeException unavailable) {
-                        org.slf4j.LoggerFactory.getLogger(NotificationWorkScheduler.class)
-                                .warn("Notification delivery tick unavailable");
-                    }
-                },
-                java.time.Instant.now().plus(interval),
-                interval);
     }
 
     @Override

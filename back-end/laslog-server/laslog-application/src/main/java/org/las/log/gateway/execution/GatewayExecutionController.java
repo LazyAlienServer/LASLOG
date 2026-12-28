@@ -5,7 +5,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.las.log.api.*;
 import org.las.log.gateway.GatewayAuthentication;
-import org.las.log.gateway.login.GatewayLoginController;
+import org.las.log.gateway.GatewayJson;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
@@ -52,7 +52,7 @@ public final class GatewayExecutionController {
     @PostMapping("/api/v1/gateway/execution-commands/{id}/ack")
     public ResponseEntity<?> ack(
             @PathVariable String id, HttpServletRequest request, Authentication auth) {
-        JsonNode body = GatewayLoginController.readBody(request);
+        JsonNode body = GatewayJson.read(request);
         String[] fields = {
             "connectionId",
             "nativeHandle",

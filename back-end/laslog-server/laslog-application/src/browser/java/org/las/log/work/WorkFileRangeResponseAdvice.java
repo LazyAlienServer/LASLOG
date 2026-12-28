@@ -1,5 +1,6 @@
 package org.las.log.work;
 
+import org.las.log.api.ContentFileRangeResponse;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
@@ -11,12 +12,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-@ControllerAdvice(
-        assignableTypes = {
-            WorkFileController.class,
-            org.las.log.announcement.AnnouncementController.class,
-            org.las.log.poll.PollFileController.class
-        })
+@ControllerAdvice(annotations = ContentFileRangeResponse.class)
 public final class WorkFileRangeResponseAdvice implements ResponseBodyAdvice<Object> {
     @Override
     public boolean supports(

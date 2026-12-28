@@ -125,7 +125,7 @@ def stage_installation(root, settings, image, nginx, config, minecraft):
         directory.mkdir(mode=0o700)
         for name, document in config.items():
             write_file(directory / name, json_text(document))
-        actions = tuple(action for action in ACTIONS if action != 'prepare-site')
+        actions = tuple(action for action in ACTIONS if action != 'prepare-site') + ('upgrade-stage',)
     for action in actions:
         command = shlex.join((sys.executable, '-E', '-s', '-B', str(root / 'release/deploy/website.py'), action))
         write_file(root / action, '#!/bin/sh\nexec ' + command + ' "$@"\n', 0o700)
@@ -718,6 +718,14 @@ def prepare_or_start(root, settings, *, start):
     p3_command(root, 'health')
 
 
+def upgrade_stage(root, settings, args):
+    migrated_application(root, settings, bound_handoff(settings), runtime_profiles(root, settings), CONFIG_VERSION)
+    options = ('--approval-stdin',) if args.approval_stdin else ()
+    p3_command(root, 'upgrade-stage', '--target', str(args.target), '--storage', settings['storage'],
+               '--service-file', settings['service_file'], '--psql', settings['psql'],
+               '--ledger-id', settings['ledger_id'], *options)
+
+
 def compose_args(root, settings):
     args = ['compose', '--env-file', str(root / 'compose.env'), '-p', 'laslog-' + settings['site'],
             '-f', str(root / 'release/deploy/compose.yml')]
@@ -758,6 +766,9 @@ def main():
     verify.add_argument('--jar-sha256', required=True)
     for name in ACTIONS:
         commands.add_parser(name, allow_abbrev=False)
+    stage = commands.add_parser('upgrade-stage', allow_abbrev=False, help='离线应用一个固定的数据库升级阶段')
+    stage.add_argument('--target', type=int, choices=laslog.STAGE_SOURCES, required=True)
+    stage.add_argument('--approval-stdin', action='store_true', help='仅 V94：从标准输入读取受保护的批准 JSON')
     commands.add_parser('install-ledger', allow_abbrev=False).add_argument(
         '--confirm', required=True, choices=['clean-install'])
     args = cli.parse_args()
@@ -819,6 +830,8 @@ def main():
                 publish(root, settings)
             elif action == 'install-ledger':
                 install_ledger(root, settings)
+            elif action == 'upgrade-stage':
+                upgrade_stage(root, settings, args)
             else:
                 prepare_or_start(root, settings, start=action == 'start')
         return 0

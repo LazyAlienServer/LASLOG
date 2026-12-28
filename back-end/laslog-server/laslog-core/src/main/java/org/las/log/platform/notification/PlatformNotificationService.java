@@ -10,6 +10,7 @@ import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -22,24 +23,72 @@ import org.springframework.transaction.support.TransactionTemplate;
  * protected bodies.
  */
 public final class PlatformNotificationService {
+    public record Reminder(UUID serverId, Instant effectiveUntil, int stageDays) {}
+
+    public record Inbox(List<Notice> items, boolean hasMore) {}
+
+    public enum Topic {
+        PROJECT,
+        WORK,
+        SERVER,
+        COMMUNITY,
+        SYSTEM
+    }
+
+    public enum ReadState {
+        ALL,
+        UNREAD,
+        READ
+    }
+
+    public record Filters(
+            int page, int limit, boolean unread, Category category, Topic topic, ReadState read) {}
+
+    @FunctionalInterface
+    interface InboxProjection<T> {
+        T apply(NoticeContext.Viewer viewer, Inbox inbox, Instant now);
+    }
+
+    public enum Category {
+        PLATFORM,
+        SERVER,
+        PROJECT,
+        CONTENT
+    }
+
     public record Notice(
             UUID id,
             UUID eventId,
             String kind,
             Instant createdAt,
             Instant readAt,
-            NotificationMapper.Reminder reminder) {}
+            Reminder reminder) {}
 
     public record Preference(
             boolean whitelistRemindersEnabled, String revision, Instant updatedAt) {}
 
     public record DeliveryStatus(String pending, String delivered, Instant oldestPendingAt) {}
 
+    public record DeliveryRun(Instant finishedAt, String outcome, int delivered, int failed) {}
+
+    public record Backlog(
+            String source,
+            String failureCode,
+            String pending,
+            String delayed,
+            String attempts,
+            Instant oldestAt,
+            Instant lastFailureAt,
+            Instant nextRetryAt) {}
+
+    public record DeliveryDiagnostics(
+            Instant observedAt, DeliveryRun lastRun, List<Backlog> groups) {}
+
     private final NotificationMapper mapper;
     private final EntryMapper entry;
     private final BrowserLoginAuthority browser;
     private final Clock clock;
-    private final String issuer;
+    private final NotificationDelivery delivery;
     private final TransactionTemplate tx;
 
     public PlatformNotificationService(
@@ -54,70 +103,114 @@ public final class PlatformNotificationService {
         this.entry = entry;
         this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);
         this.clock = clock;
-        this.issuer = issuer;
+
         tx = new TransactionTemplate(transactions);
         tx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        delivery = new NotificationDelivery(mapper, tx, clock);
     }
 
     public int deliverBatch(int limit) {
-        if (limit < 1 || limit > 100)
-            throw new IllegalArgumentException("Invalid notification batch");
-        return tx.execute(
-                status -> {
-                    int delivered = 0;
-                    for (var row : mapper.pending(limit)) {
-                        var notice =
-                                new NotificationMapper.Notice(
-                                        BusinessIds.at(now()),
-                                        row.eventId(),
-                                        safeKind(row.kind()),
-                                        row.createdAt(),
-                                        null);
-                        int inserted = mapper.insert(notice, row.recipientId());
-                        if (inserted == 0) {
-                            var existing = mapper.find(row.eventId(), row.recipientId());
-                            if (existing == null
-                                    || !existing.kind().equals(notice.kind())
-                                    || !existing.createdAt().equals(notice.createdAt()))
-                                throw new ApiException(
-                                        ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                        } else require(inserted);
-                        require(mapper.deliver(row.eventId(), row.recipientId()));
-                        require(mapper.anchor(row.eventId(), row.recipientId(), now()));
-                        delivered++;
-                    }
-                    return delivered;
-                });
+        return delivery.run(limit);
     }
 
     public List<Notice> list(EntryActor actor) {
+        return inbox(actor, 1, 100, false, null).items();
+    }
+
+    public Inbox inbox(EntryActor actor, int page, int limit, boolean unread, Category category) {
+        return projectInbox(
+                actor,
+                new Filters(page, limit, unread, category, null, null),
+                (viewer, inbox, observed) -> inbox);
+    }
+
+    <T> T projectInbox(EntryActor actor, Filters filter, InboxProjection<T> project) {
+        if (filter.page() < 1
+                || filter.limit() < 1
+                || filter.limit() > 100
+                || filter.unread() && filter.read() == ReadState.READ)
+            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
         return protectedOp(
                 actor,
                 () -> {
-                    var id = principal(actor).id();
-                    var rows = mapper.listAt(id, now());
-                    var views =
-                            rows.stream()
-                                    .map(
-                                            row ->
-                                                    new Notice(
-                                                            row.id(),
-                                                            row.eventId(),
-                                                            safeKind(row.kind()),
-                                                            row.createdAt(),
-                                                            row.readAt(),
-                                                            mapper.reminder(row.eventId(), id)))
-                                    .toList();
+                    var recipient = principal(actor).id();
+                    var observed = now();
+                    var rows =
+                            mapper.inbox(
+                                    recipient,
+                                    observed,
+                                    (filter.page() - 1L) * filter.limit(),
+                                    filter.limit() + 1,
+                                    filter.unread() || filter.read() == ReadState.UNREAD,
+                                    filter.category() == null ? null : filter.category().name(),
+                                    filter.read() == ReadState.READ,
+                                    filter.topic() == null ? null : filter.topic().name());
+                    var items =
+                            new java.util.ArrayList<Notice>(Math.min(filter.limit(), rows.size()));
                     Instant completed = now();
-                    var result = new java.util.ArrayList<Notice>();
-                    for (int i = 0; i < rows.size(); i++)
-                        if (rows.get(i).retentionAnchorAt() == null
-                                || completed.isBefore(
-                                        rows.get(i).retentionAnchorAt().plusSeconds(90 * 86400L)))
-                            result.add(views.get(i));
-                    return List.copyOf(result);
+                    boolean more = false;
+                    for (var row : rows) {
+                        if (row.retentionAnchorAt() != null
+                                && !completed.isBefore(
+                                        row.retentionAnchorAt().plusSeconds(90 * 86400L))) continue;
+                        if (items.size() == filter.limit()) {
+                            more = true;
+                            break;
+                        }
+                        items.add(notice(row));
+                    }
+                    return project.apply(viewer(recipient), new Inbox(items, more), completed);
                 });
+    }
+
+    <T> T projectNotice(EntryActor actor, UUID id, InboxProjection<T> project) {
+        return protectedOp(
+                actor,
+                () -> {
+                    var recipient = principal(actor).id();
+                    Instant observed = now();
+                    var row = mapper.inboxNotice(id, recipient, observed);
+                    if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    return project.apply(
+                            viewer(recipient), new Inbox(List.of(notice(row)), false), observed);
+                });
+    }
+
+    private NoticeContext.Viewer viewer(UUID recipient) {
+        if (!entry.shareProfile(recipient) || entry.profileSuppressed(recipient))
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        var profile = entry.profileWithReadiness(recipient);
+        if (profile == null || profile.suspended())
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        return new NoticeContext.Viewer(
+                recipient,
+                profile.member(),
+                profile.member() && entry.activeAdministrator(recipient),
+                profile.ready());
+    }
+
+    private static Notice notice(NotificationMapper.InboxRow row) {
+        var reminder =
+                row.serverId() == null
+                        ? null
+                        : new Reminder(row.serverId(), row.effectiveUntil(), row.stageDays());
+        return new Notice(
+                row.id(),
+                row.eventId(),
+                safeKind(row.kind()),
+                row.createdAt(),
+                row.readAt(),
+                reminder);
+    }
+
+    public long unreadCount(EntryActor actor) {
+        return protectedOp(actor, () -> mapper.unreadCount(principal(actor).id(), now()));
+    }
+
+    public void readAll(EntryActor actor) {
+        // One statement snapshot: an older event delivered later must remain unread.
+        protectedOp(actor, () -> mapper.readAll(principal(actor).id(), now()));
     }
 
     public Preference preference(EntryActor actor) {
@@ -136,7 +229,7 @@ public final class PlatformNotificationService {
                     actor,
                     () -> {
                         var principal = principal(actor);
-                        org.las.log.authorization.PlatformAuthority.require(
+                        org.las.log.platform.PlatformAuthority.require(
                                 "notification.self.preferences.update",
                                 principal,
                                 entry.profile(principal.id()),
@@ -188,7 +281,7 @@ public final class PlatformNotificationService {
         Instant time = now();
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(time),
                                 actor.issuer(),
                                 actor.subject(),
@@ -230,6 +323,46 @@ public final class PlatformNotificationService {
     }
 
     public DeliveryStatus status(EntryActor actor) {
+        return adminQuery(
+                actor,
+                () -> {
+                    var status = mapper.statusAt(now());
+                    return new DeliveryStatus(
+                            Long.toString(status.pending()),
+                            Long.toString(status.delivered()),
+                            status.oldestPendingAt());
+                });
+    }
+
+    /** Latest local worker run only; does not inspect or scan the outbox. */
+    public DeliveryRun deliveryRun() {
+        return delivery.lastRun();
+    }
+
+    public DeliveryDiagnostics diagnostics(EntryActor actor) {
+        return adminQuery(
+                actor,
+                () -> {
+                    var time = now();
+                    var groups =
+                            mapper.queue(time).stream()
+                                    .map(
+                                            g ->
+                                                    new Backlog(
+                                                            g.source(),
+                                                            g.failureCode(),
+                                                            Long.toString(g.pending()),
+                                                            Long.toString(g.delayed()),
+                                                            Long.toString(g.attempts()),
+                                                            g.oldestAt(),
+                                                            g.lastFailureAt(),
+                                                            g.nextRetryAt()))
+                                    .toList();
+                    return new DeliveryDiagnostics(time, delivery.lastRun(), groups);
+                });
+    }
+
+    private <T> T adminQuery(EntryActor actor, Supplier<T> query) {
         return withLogin(
                 actor,
                 true,
@@ -241,11 +374,7 @@ public final class PlatformNotificationService {
                         throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                     org.las.log.authorization.PeopleAdmission.requireCaller(
                             entry.profileWithReadiness(principal.id()).ready());
-                    var status = mapper.statusAt(now());
-                    return new DeliveryStatus(
-                            Long.toString(status.pending()),
-                            Long.toString(status.delivered()),
-                            status.oldestPendingAt());
+                    return query.get();
                 });
     }
 
@@ -272,13 +401,13 @@ public final class PlatformNotificationService {
         var profile = entry.profile(principal.id());
         if (profile == null) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
         if (profile.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-        org.las.log.authorization.PlatformAuthority.require(
+        org.las.log.platform.PlatformAuthority.require(
                 "notification.self.read", principal, profile, false);
         return principal;
     }
 
     private static String safeKind(String kind) {
-        if (kind == null || !kind.matches("[A-Z][A-Z0-9_]{1,47}"))
+        if (!NotificationDelivery.validKind(kind))
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         return kind;
     }

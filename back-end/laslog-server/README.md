@@ -4,7 +4,7 @@
 
 从源码改后端需要 JDK 21、项目自带的 Gradle Wrapper、Docker Compose v2 和[固定 SSO SDK](#获取固定-sdk)。准备好 SDK 后，从本目录按[本地设置](#本地设置)启动 PostgreSQL 和应用。`bootRun` 只启动后端；回环就绪端点不是网页或登录验收。只想安装站点，请从[对应版本的安装说明](../../docs/README.md)开始；发行应用已内置 Starter。
 
-后端使用 Java 21／Spring Boot 4.1.1／Gradle 9.6.1、PostgreSQL 18.4 和 Flyway。[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API v1](../../specs/zh-CN/api/README.md) · [运维手册](../../docs/zh-CN/operations/runbook.md)
+后端使用 Java 21／Spring Boot 4.1.3／Gradle 9.6.1、PostgreSQL 18.4 和 Flyway。[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API v1](../../specs/zh-CN/api/README.md) · [运维手册](../../docs/zh-CN/operations/runbook.md)
 
 ## 应用与主机工具
 
@@ -12,9 +12,9 @@
 
 | 任务／`build/libs/` 中的产物 | 用途 |
 | --- | --- |
-| `bootJar` → `laslog-server-0.1.0-rc.4.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
-| `jar` → `laslog-server-0.1.0-rc.4-core.jar` | 核心库，不是可执行网站 |
-| `hostToolJar` → `laslog-server-0.1.0-rc.4-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
+| `bootJar` → `laslog-server-0.2.0-rc.1.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
+| `jar` → `laslog-server-0.2.0-rc.1-core.jar` | 核心库，不是可执行网站 |
+| `hostToolJar` → `laslog-server-0.2.0-rc.1-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
@@ -47,7 +47,7 @@ PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密
 .\gradlew.bat bootRun --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY" --args='--spring.config.additional-location="file:<protected-application-config>"'
 # 或构建应用 JAR 后直接运行：
 .\gradlew.bat bootJar --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
-java -jar build/libs/laslog-server-0.1.0-rc.4.jar "--spring.config.additional-location=file:<protected-application-config>"
+java -jar build/libs/laslog-server-0.2.0-rc.1.jar "--spring.config.additional-location=file:<protected-application-config>"
 ```
 
 启用真实 SSO 集成之前，参见[隔离浏览器和 SSO 设置](../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)。外部配置、密钥和数据应放在构建输出目录之外；如果既有本地环境存放在那里，不要对其运行 `clean`。

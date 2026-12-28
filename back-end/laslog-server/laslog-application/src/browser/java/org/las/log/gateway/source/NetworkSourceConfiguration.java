@@ -1,11 +1,11 @@
 package org.las.log.gateway.source;
 
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerAuthority;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -31,14 +31,14 @@ public class NetworkSourceConfiguration {
             GatewayLoginMapper login,
             GatewayServiceIdentity machines,
             NetworkSourceProperties policy,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
             ServerAuthority servers,
             TimeAuthority time,
             PlatformTransactionManager tx,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             org.las.log.identity.bff.BffProperties bff) {
         return new NetworkSourceService(
                 mapper,

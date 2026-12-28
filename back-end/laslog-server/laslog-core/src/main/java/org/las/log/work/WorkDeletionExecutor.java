@@ -3,9 +3,11 @@ package org.las.log.work;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.BusinessIds;
+import org.las.log.api.ContentCommandChecks;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.deletion.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 
@@ -16,8 +18,8 @@ import org.springframework.transaction.support.*;
 public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     private final WorkDeletionMapper mapper;
     private final WorkMapper works;
-    private final GovernanceMapper governance;
-    private final EntryMapper entry;
+    private final AuthorityRevision governance;
+    private final NotificationPublisher publisher;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
     private final Clock clock;
@@ -27,8 +29,8 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     public WorkDeletionExecutor(
             WorkDeletionMapper mapper,
             WorkMapper works,
-            GovernanceMapper governance,
-            EntryMapper entry,
+            AuthorityRevision governance,
+            NotificationPublisher publisher,
             SuppressionLedger ledger,
             UUID ledgerId,
             Clock clock,
@@ -37,7 +39,7 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
         this.mapper = mapper;
         this.works = works;
         this.governance = governance;
-        this.entry = entry;
+        this.publisher = publisher;
         this.ledger = ledger;
         this.ledgerId = ledgerId;
         this.clock = clock;
@@ -84,17 +86,18 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
                                                     BusinessIds.at(at),
                                                     at,
                                                     0);
-                                    WorkCommands.required(mapper.executionInsert(current));
-                                    WorkCommands.required(
+                                    ContentCommandChecks.required(mapper.executionInsert(current));
+                                    ContentCommandChecks.required(
                                             mapper.begin(
                                                     fresh.requestId(),
                                                     current.executionId(),
                                                     current.auditId(),
                                                     at));
-                                    WorkCommands.required(works.advance(work.workId(), false, at));
+                                    ContentCommandChecks.required(
+                                            works.advance(work.workId(), false, at));
                                     audit(root(current, 0));
                                 }
-                                WorkCommands.required(mapper.attempt(current.workId()));
+                                ContentCommandChecks.required(mapper.attempt(current.workId()));
                                 return current;
                             });
             if (execution == null) break;
@@ -128,12 +131,13 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
                     var work = works.lock(root.rootId());
                     if (work != null && !work.ownerType().equals(root.ownerType()))
                         throw unavailable();
-                    if (work != null || now().isBefore(WorkCommands.retain(root.deletedAt())))
+                    if (work != null
+                            || now().isBefore(ContentCommandAudit.retain(root.deletedAt())))
                         audit(root);
                     if (work != null)
                         for (UUID recipient : works.recipients(work.workId())) {
                             int notified =
-                                    entry.notify(
+                                    publisher.publish(
                                             root.auditId(),
                                             recipient,
                                             "WORK_DELETED",
@@ -159,7 +163,8 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     }
 
     private void audit(SuppressionLedger.Root root) {
-        int inserted = mapper.systemAudit(root, issuer, WorkCommands.retain(root.deletedAt()));
+        int inserted =
+                mapper.systemAudit(root, issuer, ContentCommandAudit.retain(root.deletedAt()));
         if (inserted != 0 && inserted != 1 || !mapper.auditMatches(root)) throw unavailable();
     }
 

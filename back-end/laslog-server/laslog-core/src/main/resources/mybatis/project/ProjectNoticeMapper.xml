@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectNoticeMapper">
+    <select id="read" resultMap="org.las.log.platform.notification.infrastructure.NotificationMapper.contextMatch" useCache="false">
+        WITH <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contextEvents"/>,
+        parents AS MATERIALIZED (
+          SELECT c.event_id,c.target_id,r.notice_kind,p.project_id,p.name,p.lifecycle,p.visibility,
+            p.owner_set_version,p.project_type,
+            p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{now}) AS suspended,
+            m.membership_id,
+            EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=p.project_id AND o.principal_id=#{viewer.principal}) AS owner
+          FROM requested r JOIN laslog.project_changes c ON c.event_id=r.event_id
+            AND c.action=CASE r.notice_kind
+                WHEN 'PROJECT_TASK_DEADLINE_CHANGED' THEN 'PROJECT_TASK_EDITED'
+                WHEN 'PROJECT_TASK_BLOCKED' THEN 'PROJECT_TASK_STATE_CHANGED'
+                WHEN 'PROJECT_COMPLETED' THEN 'PROJECT_BUSINESS_STATUS_CHANGED'
+                ELSE r.notice_kind END
+            AND (r.notice_kind&lt;&gt;'PROJECT_COMPLETED' OR c.resulting_business_status='COMPLETED')
+          JOIN laslog.projects p ON p.project_id=c.project_id
+          LEFT JOIN laslog.project_memberships m ON m.project_id=p.project_id AND m.principal_id=#{viewer.principal} AND m.ended_at IS NULL
+          WHERE c.retain_until&gt;#{now} AND NOT p.deletion_executing
+            AND NOT EXISTS (SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
+          ORDER BY p.project_id FOR SHARE OF p
+        ), scope AS (
+          SELECT p.*, #{viewer.member} AND (NOT suspended OR owner OR #{viewer.administrator})
+            AND (membership_id IS NOT NULL OR owner OR #{viewer.administrator} OR visibility='MEMBER_VISIBLE') AS readable
+          FROM parents p
+        )
+        SELECT s.event_id,
+          CASE WHEN i.state='PENDING' AND i.expires_at&lt;=#{now} THEN 'EXPIRED'
+               WHEN i.state='PENDING' AND (s.lifecycle&lt;&gt;'ACTIVE' OR s.suspended OR s.membership_id IS NOT NULL) THEN 'CLOSED'
+               ELSE i.state END AS status,
+          'PROJECT_INVITATION' AS target_kind,i.invitation_id AS target_id,NULL::uuid AS parent_id,
+          CASE WHEN s.readable THEN s.name END AS label,
+          CASE WHEN i.state='PENDING' AND i.expires_at&gt;#{now} THEN i.expires_at END AS deadline,
+          NULL::timestamptz AS authority_until
+        FROM scope s JOIN laslog.project_member_invitations i ON i.project_id=s.project_id AND i.invitation_id=s.target_id
+        WHERE s.notice_kind IN ('INVITATION_ISSUED','PROJECT_MEMBER_INVITATION_ISSUED','INVITATION_ACCEPTED','INVITATION_DECLINED','INVITATION_REVOKED')
+          AND i.target_id=#{viewer.principal} AND NOT s.suspended
+        UNION ALL
+        SELECT s.event_id,
+          CASE WHEN q.state NOT IN ('PENDING','APPROVED','REJECTED','CANCELLED') THEN 'CLOSED'
+               WHEN q.state='CANCELLED' THEN 'CLOSED'
+               WHEN q.state='PENDING' AND (s.lifecycle&lt;&gt;'ACTIVE' OR s.suspended OR q.owner_set_version&lt;&gt;s.owner_set_version) THEN 'CLOSED'
+               WHEN q.state='PENDING' AND EXISTS(SELECT 1 FROM laslog.project_owner_responses a
+                 WHERE a.proposal_id=q.proposal_id AND a.principal_id=#{viewer.principal}) THEN 'RESPONDED'
+               ELSE q.state END,
+          'OWNER_PROPOSAL',q.proposal_id,s.project_id,s.name,NULL::timestamptz,NULL::timestamptz
+        FROM scope s JOIN laslog.project_owner_proposals q ON q.project_id=s.project_id AND q.proposal_id=s.target_id
+        WHERE s.notice_kind IN ('OWNER_PROPOSE','OWNER_APPROVE','OWNER_REJECT') AND s.readable
+          AND s.owner AND s.membership_id IS NOT NULL AND #{viewer.ready}
+        UNION ALL
+        SELECT s.event_id,
+          CASE WHEN s.notice_kind&lt;&gt;'PROJECT_TASK_ASSIGNED' THEN 'AVAILABLE'
+               WHEN t.state='COMPLETED' THEN 'COMPLETED'
+               WHEN NOT EXISTS(SELECT 1 FROM laslog.project_task_assignments a WHERE a.project_id=t.project_id
+                   AND a.task_id=t.task_id AND a.membership_id=s.membership_id) THEN 'NO_LONGER_ASSIGNED'
+               WHEN s.lifecycle&lt;&gt;'ACTIVE' OR s.suspended THEN 'CLOSED' ELSE 'PENDING' END,
+          'PROJECT_TASK',t.task_id,s.project_id,t.title,t.deadline,NULL::timestamptz
+        FROM scope s JOIN laslog.project_tasks t ON t.project_id=s.project_id AND t.task_id=s.target_id
+        WHERE s.notice_kind IN ('PROJECT_TASK_ASSIGNED','PROJECT_TASK_COMPLETED','PROJECT_TASK_UNASSIGNED','PROJECT_TASK_CLAIMED',
+            'PROJECT_TASK_DEADLINE_CHANGED','PROJECT_TASK_BLOCKED','PROJECT_TASK_REOPENED') AND s.readable AND #{viewer.ready}
+          AND s.membership_id IS NOT NULL AND s.project_type IS NOT NULL
+        UNION ALL
+        SELECT s.event_id,'AVAILABLE','PROJECT',s.project_id,NULL::uuid,s.name,NULL::timestamptz,NULL::timestamptz
+        FROM scope s WHERE s.readable AND #{viewer.ready}
+          AND (
+            (s.notice_kind='PROJECT_COMPLETED' AND s.target_id=s.project_id)
+            OR (s.notice_kind='PROJECT_POST_PINNED' AND EXISTS (
+                SELECT 1 FROM laslog.project_posts post
+                WHERE post.project_id=s.project_id AND post.post_id=s.target_id))
+            OR (s.notice_kind='PROJECT_PROGRESS_STAGE_MARKED' AND EXISTS (
+                SELECT 1 FROM laslog.project_progress_stages progress
+                WHERE progress.project_id=s.project_id AND progress.stage_id=s.target_id))
+            OR (s.owner AND s.membership_id IS NOT NULL AND (
+                (s.notice_kind='PROJECT_READY_TO_COMPLETE' AND s.project_type='ENGINEERING' AND s.target_id=s.project_id)
+                OR (s.notice_kind='PROJECT_MILESTONE_READY_TO_COMPLETE' AND s.project_type='LONG_TERM' AND EXISTS (
+                    SELECT 1 FROM laslog.project_progress_stages progress
+                    WHERE progress.project_id=s.project_id AND progress.stage_id=s.target_id))))
+          )
+    </select>
+</mapper>

@@ -3,29 +3,67 @@ package org.las.log.gateway;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.infrastructure.*;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.server.ServerText;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 
 public final class GatewayEndpointManagement {
     private final GatewayManagementService management;
     private final GatewayEndpointService inventory;
     private final GatewayEndpointMapper endpoints;
     private final GatewayMapper gateways;
-    private final ServerMapper servers;
+    private final GameExecutionQuery executions;
+    private final ServerScopes servers;
 
     public GatewayEndpointManagement(
             GatewayManagementService management,
+            GameExecutionQuery executions,
             GatewayEndpointService inventory,
             GatewayEndpointMapper endpoints,
             GatewayMapper gateways,
-            ServerMapper servers) {
+            ServerScopes servers) {
         this.management = management;
         this.inventory = inventory;
         this.endpoints = endpoints;
         this.gateways = gateways;
+        this.executions = executions;
         this.servers = servers;
+    }
+
+    public record ServerBinding(
+            UUID gatewayId,
+            String gatewayName,
+            String endpointName,
+            boolean present,
+            String revision) {}
+
+    public record ServerBindings(UUID serverId, List<ServerBinding> items, boolean hasMore) {}
+
+    public ServerBindings serverBindings(EntryActor actor, UUID server) {
+        return management.browser(
+                actor,
+                false,
+                principal -> {
+                    if (servers.shareScope(server) == null)
+                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    var rows = endpoints.serverBindings(server);
+                    return new ServerBindings(
+                            server,
+                            rows.stream()
+                                    .limit(100)
+                                    .map(
+                                            row ->
+                                                    new ServerBinding(
+                                                            row.gatewayId(),
+                                                            row.gatewayName(),
+                                                            row.endpointName(),
+                                                            row.present(),
+                                                            Long.toString(row.revision())))
+                                    .toList(),
+                            rows.size() > 100);
+                });
     }
 
     public GatewayEndpointService.Inventory list(EntryActor actor, UUID gateway) {
@@ -50,7 +88,7 @@ public final class GatewayEndpointManagement {
                     String requestId) {
         if (!confirmed || !GatewayEndpointService.validName(name))
             throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        String why = ServerText.text(reason, 512, true, false);
+        String why = InputText.text(reason, 512, true, false);
         return management.browser(
                 actor,
                 true,
@@ -62,7 +100,7 @@ public final class GatewayEndpointManagement {
                     if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
                     new ResourceVersion(row.revision()).requireIfMatch(expected);
                     if (server != null) {
-                        var target = servers.share(server);
+                        var target = servers.shareScope(server);
                         if (target == null || !target.state().equals("ACTIVE") || !row.present())
                             throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
                     }
@@ -116,7 +154,7 @@ public final class GatewayEndpointManagement {
                         if (!gateways.scopes(gateway).equals(desired))
                             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                         if (server != null) {
-                            var finalTarget = servers.share(server);
+                            var finalTarget = servers.shareScope(server);
                             if (finalTarget == null || !finalTarget.state().equals("ACTIVE"))
                                 throw new ApiException(
                                         ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
@@ -125,7 +163,7 @@ public final class GatewayEndpointManagement {
                     return new org.las.log.gateway.execution.GameExecutionStatus.Outcome<>(
                             GatewayEndpointService.view(endpoints.get(gateway, name)),
                             org.las.log.gateway.execution.GameExecutionStatus.from(
-                                    gateways.gameExecutionCounts("GATEWAY", gateway, null)));
+                                    executions.forGateway(gateway)));
                 });
     }
 

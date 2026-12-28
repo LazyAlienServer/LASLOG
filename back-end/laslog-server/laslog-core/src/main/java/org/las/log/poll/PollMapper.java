@@ -3,6 +3,8 @@ package org.las.log.poll;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.bulletin.BulletinQuery;
 
 @Mapper
 public interface PollMapper {
@@ -36,9 +38,59 @@ public interface PollMapper {
             UUID cancelledBy,
             Instant createdAt,
             Instant updatedAt,
-            boolean notifyEligible) {}
+            boolean notifyEligible)
+            implements Audience {
+        Row withDescription(String body) {
+            if (Objects.equals(description, body)) return this;
+            return new Row(
+                    pollId,
+                    scopeKind,
+                    serverId,
+                    projectId,
+                    title,
+                    body,
+                    state,
+                    archived,
+                    everOpened,
+                    version,
+                    privacy,
+                    selectionMode,
+                    maxSelections,
+                    abstention,
+                    resultVisibility,
+                    outcomeType,
+                    quorum,
+                    ratioNumerator,
+                    ratioDenominator,
+                    visitorAdmission,
+                    visitorVoting,
+                    deadline,
+                    openedAt,
+                    closedAt,
+                    cancelledAt,
+                    cancellationReason,
+                    cancelledBy,
+                    createdAt,
+                    updatedAt,
+                    notifyEligible);
+        }
+    }
 
     record Option(UUID optionId, String label, int position) {}
+
+    record PageOption(
+            UUID pollId, UUID optionId, String label, Integer position, boolean referenceContent) {}
+
+    List<PageOption> pageOptions(@Param("rows") List<Row> rows);
+
+    List<PollCenter.Row> center(
+            @Param("caller") Facts caller,
+            @Param("query") BulletinQuery query,
+            @Param("offset") long offset,
+            @Param("manageable") boolean manageable,
+            @Param("at") Instant at);
+
+    List<UUID> pinCenterPage(@Param("ids") List<UUID> ids);
 
     record Ballot(
             UUID ballotId,
@@ -99,10 +151,6 @@ public interface PollMapper {
             @Param("fingerprint") String fingerprint,
             @Param("at") Instant at);
 
-    @Select(
-            "SELECT p.principal_id FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id) WHERE NOT p.suspended AND NOT i.terminal AND (CAST(#{after} AS uuid) IS NULL OR p.principal_id>#{after}) ORDER BY p.principal_id LIMIT #{limit}")
-    List<UUID> principals(@Param("after") UUID after, @Param("limit") int limit);
-
     @Select("SELECT laslog.anchor_poll_ballots(#{id})")
     int anchor(@Param("id") UUID id);
 
@@ -114,6 +162,8 @@ public interface PollMapper {
 
     int update(Row row);
 
+    int materializeDeadline(@Param("id") UUID id, @Param("version") long version);
+
     List<Option> options(@Param("id") UUID id);
 
     int option(
@@ -123,6 +173,8 @@ public interface PollMapper {
             @Param("position") int position);
 
     Ballot current(@Param("poll") UUID poll, @Param("principal") UUID principal);
+
+    Set<UUID> currentPollIds(@Param("principal") UUID principal, @Param("ids") List<UUID> ids);
 
     int ballot(Ballot ballot);
 
@@ -146,7 +198,8 @@ public interface PollMapper {
             @Param("at") Instant at,
             @Param("until") Instant until);
 
-    List<UUID> participants(@Param("poll") UUID poll);
+    List<UUID> participants(
+            @Param("poll") UUID poll, @Param("after") UUID after, @Param("limit") int limit);
 
     List<UUID> due(@Param("at") Instant at, @Param("limit") int limit);
 
@@ -155,6 +208,12 @@ public interface PollMapper {
             @Param("scopeId") UUID scopeId,
             @Param("archived") boolean archived,
             @Param("after") UUID after,
+            @Param("limit") int limit);
+
+    List<Row> openForServer(
+            @Param("server") UUID server,
+            @Param("member") boolean member,
+            @Param("at") Instant at,
             @Param("limit") int limit);
 
     List<Ballot> named(
@@ -180,4 +239,37 @@ public interface PollMapper {
 
     List<Row> pendingDecisions(
             @Param("at") Instant at, @Param("after") UUID after, @Param("limit") int limit);
+
+    interface Audience {
+        UUID pollId();
+
+        String scopeKind();
+
+        UUID serverId();
+
+        UUID projectId();
+
+        boolean visitorAdmission();
+
+        boolean visitorVoting();
+    }
+
+    record PendingAction(
+            UUID pollId,
+            String scopeKind,
+            UUID serverId,
+            UUID projectId,
+            boolean visitorAdmission,
+            boolean visitorVoting,
+            String title,
+            Instant openedAt,
+            Instant deadline,
+            long version)
+            implements Audience {}
+
+    List<PendingAction> pendingActions(
+            @Param("principal") UUID principal,
+            @Param("at") Instant at,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 }

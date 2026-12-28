@@ -4,14 +4,17 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,12 +47,13 @@ public final class ServerLifecycleService {
     }
 
     private final ServerLifecycleMapper mapper;
+    private final GameExecutionQuery executions;
     private final ServerMapper servers;
     private final WhitelistApplicationMapper applications;
     private final WhitelistApplicationLifecycle applicationLifecycle;
     private final ServerAuthority authority;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
@@ -60,12 +64,14 @@ public final class ServerLifecycleService {
 
     public ServerLifecycleService(
             ServerLifecycleMapper mapper,
+            GameExecutionQuery executions,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             WhitelistApplicationMapper applications,
             WhitelistApplicationLifecycle applicationLifecycle,
             ServerAuthority authority,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
@@ -73,6 +79,7 @@ public final class ServerLifecycleService {
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.servers = servers;
         this.applications = applications;
         this.applicationLifecycle = applicationLifecycle;
@@ -84,7 +91,7 @@ public final class ServerLifecycleService {
         this.passwords = passwords;
         this.clock = clock;
         this.issuer = issuer;
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         auditTx = new TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -98,26 +105,66 @@ public final class ServerLifecycleService {
                     var proof = authority.inspect(caller, server);
                     if (!proof.candidate()) missing();
                     var result =
-                            mapper.history(server).stream()
-                                    .map(
-                                            c -> {
-                                                boolean expired =
-                                                        text.fields("SERVER_LIFECYCLE", c.eventId())
-                                                                .contains("reason");
-                                                return new History(
-                                                        c.eventId(),
-                                                        c.action(),
-                                                        c.actorPrincipalId(),
-                                                        expired ? null : c.reason(),
-                                                        Long.toString(c.revision()),
-                                                        c.closedApplications(),
-                                                        c.emailStatus(),
-                                                        c.occurredAt(),
-                                                        expired);
-                                            })
-                                    .toList();
+                            text.project(
+                                    "SERVER_LIFECYCLE",
+                                    mapper.history(server),
+                                    ServerLifecycleMapper.Change::eventId,
+                                    (c, fields) -> {
+                                        boolean expired = fields.contains("reason");
+                                        return new History(
+                                                c.eventId(),
+                                                c.action(),
+                                                c.actorPrincipalId(),
+                                                expired ? null : c.reason(),
+                                                Long.toString(c.revision()),
+                                                c.closedApplications(),
+                                                c.emailStatus(),
+                                                c.occurredAt(),
+                                                expired);
+                                    });
                     if (!authority.inspect(caller, server).equals(proof)) conflict();
                     return result;
+                });
+    }
+
+    public OperationImpact archiveImpact(EntryActor actor, UUID server) {
+        return browser(
+                actor,
+                false,
+                caller -> {
+                    requirePlatform(caller);
+                    var row = servers.share(server);
+                    var request =
+                            new AuthorizationRequest("server.lifecycle.archive", "SERVER", server);
+                    var proof = authority.resolve(caller, request);
+                    if (row == null || !proof.candidate()) missing();
+                    if (!row.state().equals("ACTIVE")) conflict();
+                    var at = now();
+                    int pending = mapper.pendingCount(server);
+                    if (pending > 1000 || row.revision() == Long.MAX_VALUE) unavailable();
+                    var inspection = authority.inspect(caller, server);
+                    int admitted =
+                            inspection.candidate() ? executions.admittedOnServer(server, null) : -1;
+                    authority.recheck(caller, request, proof);
+                    if (!inspection.equals(authority.inspect(caller, server))) conflict();
+                    return new OperationImpact(
+                                    "SERVER_ARCHIVE",
+                                    server,
+                                    server,
+                                    List.of(Long.toString(row.revision())),
+                                    OperationImpact.deadline(at, proof.until(), inspection.until()),
+                                    List.of(
+                                            OperationImpact.change("SERVER_ARCHIVE"),
+                                            OperationImpact.change("CLOSE_APPLICATIONS", pending),
+                                            OperationImpact.preserved(
+                                                    "SERVER_ARCHIVE_RETAINS_RECORDS"),
+                                            admitted < 0 || admitted > 1000
+                                                    ? OperationImpact.unknown(
+                                                            "ADMITTED_CONNECTIONS")
+                                                    : OperationImpact.change(
+                                                            "ADMITTED_CONNECTIONS", admitted),
+                                            OperationImpact.unknown("GAME_EXECUTION")))
+                            .current(now());
                 });
     }
 
@@ -144,7 +191,7 @@ public final class ServerLifecycleService {
                 || !confirmed
                 || reason == null
                 || reason.length() > 512) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        String text = ServerText.text(reason, 512, true, false),
+        String text = InputText.text(reason, 512, true, false),
                 key =
                         action.equals("ARCHIVE")
                                 ? "server.lifecycle.archive"
@@ -198,7 +245,7 @@ public final class ServerLifecycleService {
                                             until)));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             actor.issuer(),
                                             actor.subject(),
@@ -215,7 +262,7 @@ public final class ServerLifecycleService {
                                             until)));
                     for (UUID recipient : recipients)
                         require(
-                                entry.notify(
+                                entry.publish(
                                         event,
                                         recipient,
                                         action.equals("ARCHIVE")
@@ -240,7 +287,7 @@ public final class ServerLifecycleService {
                         changed,
                         closed,
                         "CHANNEL_UNAVAILABLE"),
-                GameExecutionStatus.from(mapper.gameExecutionCounts("SERVER", row.id(), null)));
+                GameExecutionStatus.from(executions.forServer(row.id())));
     }
 
     public GameExecutionStatus executionStatus(EntryActor actor, UUID server) {
@@ -250,9 +297,7 @@ public final class ServerLifecycleService {
                 caller -> {
                     var proof = authority.inspect(caller, server);
                     if (!proof.candidate()) missing();
-                    var result =
-                            GameExecutionStatus.from(
-                                    mapper.gameExecutionCounts("SERVER", server, null));
+                    var result = GameExecutionStatus.from(executions.forServer(server));
                     if (!authority.inspect(caller, server).equals(proof)) conflict();
                     return result;
                 });
@@ -331,7 +376,7 @@ public final class ServerLifecycleService {
                     UUID id = BusinessIds.at(time);
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             id,
                                             actor.issuer(),
                                             actor.subject(),

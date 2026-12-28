@@ -8,6 +8,17 @@
         <arg column="server_id" javaType="java.util.UUID"/><arg column="expected" javaType="_long"/>
         <arg column="fresh" javaType="_long"/><arg column="online" javaType="_long"/>
         <arg column="observed_at" javaType="java.time.Instant"/>
+        <arg column="role_count" javaType="_long"/>
+    </constructor></resultMap>
+    <resultMap id="online" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$OnlineRow"><constructor>
+        <arg column="expected" javaType="_long"/><arg column="fresh" javaType="_long"/>
+        <arg column="observed_at" javaType="java.time.Instant"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="identity_mode" javaType="java.lang.String"/><arg column="minecraft_uuid" javaType="java.util.UUID"/>
+        <arg column="identity_name" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <resultMap id="participation" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$Participation"><constructor>
+        <arg column="today" javaType="_long"/><arg column="week" javaType="_long"/><arg column="month" javaType="_long"/>
+        <arg column="participants" javaType="_long"/><arg column="seconds" javaType="_long"/>
     </constructor></resultMap>
     <resultMap id="history" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$HistoryRow"><constructor>
         <arg column="at" javaType="java.time.Instant"/><arg column="status" javaType="java.lang.String"/>
@@ -31,8 +42,72 @@
     <select id="visibleServer" resultType="boolean">
         SELECT EXISTS(SELECT 1 FROM laslog.activity_visible_servers WHERE server_id=#{server})
     </select>
+    <resultMap id="reporterCoverage" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$ReporterCoverage"><constructor>
+        <arg column="expected" javaType="_long"/><arg column="fresh" javaType="_long"/>
+        <arg column="observed_at" javaType="java.time.Instant"/><arg column="bounded" javaType="_boolean"/>
+    </constructor></resultMap>
+    <select id="reporterCoverage" resultMap="reporterCoverage" useCache="false">
+        WITH gateways AS MATERIALIZED (
+            SELECT gateway_id,credential_generation,state FROM laslog.gateway_service_principals
+            ORDER BY gateway_id LIMIT 1001
+        )
+        SELECT count(*) FILTER(WHERE g.state='ACTIVE') AS expected,count(h.last_accepted_at) AS fresh,
+               min(h.last_accepted_at) AS observed_at,count(*)&lt;=1000 AS bounded
+        FROM gateways g
+        LEFT JOIN LATERAL (
+            SELECT h.last_accepted_at FROM laslog.activity_gateway_sessions h
+            WHERE g.state='ACTIVE' AND h.gateway_id=g.gateway_id AND h.process_generation=#{process}
+                AND h.credential_generation=g.credential_generation AND h.last_accepted_at&lt;=#{now}
+                AND h.last_accepted_at&gt;#{now}-make_interval(secs=&gt;#{staleSeconds})
+            LIMIT 1
+        ) h ON true
+    </select>
     <select id="populations" resultMap="population">
-        SELECT server_id,expected,fresh,online,observed_at FROM laslog.activity_population(#{process},#{now},#{staleSeconds})
+        <choose>
+            <when test="member">
+                SELECT * FROM laslog.activity_role_population(#{process},#{now},#{staleSeconds})
+            </when>
+            <otherwise>
+                SELECT server_id,expected,fresh,online,observed_at,0::bigint AS role_count
+                FROM laslog.activity_population(#{process},#{now},#{staleSeconds})
+            </otherwise>
+        </choose>
+    </select>
+    <select id="online" resultMap="online">
+        WITH observations AS MATERIALIZED (
+            SELECT * FROM laslog.activity_observations(#{process},#{now},#{staleSeconds})
+            <if test="server != null">WHERE server_id=#{server}</if>
+        ), coverage AS (
+            SELECT count(DISTINCT gateway_id) AS expected,
+                count(DISTINCT gateway_id) FILTER(WHERE observed_at IS NOT NULL) AS fresh,
+                min(observed_at) AS observed_at FROM observations
+        ), page AS (
+            SELECT DISTINCT ON (identity_mode,minecraft_uuid)
+                principal_id,identity_mode,minecraft_uuid,identity_name
+            FROM observations
+            WHERE identity_mode IS NOT NULL AND minecraft_uuid IS NOT NULL
+            <if test="afterMode != null">AND (identity_mode,minecraft_uuid) &gt; (#{afterMode},#{afterId})</if>
+            ORDER BY identity_mode,minecraft_uuid,observed_at DESC,gateway_id,principal_id,identity_name
+            LIMIT #{limit}
+        )
+        SELECT c.expected,c.fresh,c.observed_at,p.principal_id,p.identity_mode,p.minecraft_uuid,p.identity_name
+        FROM coverage c LEFT JOIN page p ON true ORDER BY p.identity_mode,p.minecraft_uuid
+    </select>
+    <select id="participation" resultMap="participation">
+        WITH people AS (
+            SELECT principal_id,max(stat_day) AS latest,sum(duration_us) AS micros
+            FROM laslog.activity_playtime_daily
+            WHERE stat_day&lt;=#{today} AND duration_us>0
+            <choose>
+                <when test="server != null">AND scope=1 AND server_id=#{server}</when>
+                <otherwise>AND scope=0 AND server_id IS NULL</otherwise>
+            </choose>
+            GROUP BY principal_id
+        )
+        SELECT count(*) FILTER(WHERE latest=#{today}) AS today,
+            count(*) FILTER(WHERE latest>=CAST(#{today} AS date)-6) AS week,
+            count(*) FILTER(WHERE latest>=CAST(#{today} AS date)-29) AS month,
+            count(*) AS participants,coalesce(div(sum(micros),1000000),0)::bigint AS seconds FROM people
     </select>
 
     <sql id="serverFilter">

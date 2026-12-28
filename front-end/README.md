@@ -34,8 +34,8 @@ corepack yarn test:browser --config tests/playwright.static.config.ts --workers=
 
 | 要验证什么 | 入口与依赖 |
 | --- | --- |
-| 生成页面上的入站、人员、资料、服务器、会话、项目、Minecraft 确认和活动 | 上述静态配置与 CI 一致。仅启动静态服务器，测试拦截 API，未拦截的业务请求不会转发给真实后端。 |
-| 常规开发和代理场景 | `yarn test:browser` 使用默认配置，需隔离端口 13000、18090 和 18091。 |
+| 生成站点的浏览器回归 | 上述静态配置自动发现浏览器用例，只排除依赖开发代理或上游夹具的 `@dev-fixture` 用例。仅启动静态服务器，未拦截的业务请求不会转发给真实后端。 |
+| Nuxt 代理和上游夹具 | CI 另跑 `yarn test:browser --grep @dev-fixture`，用默认配置和隔离端口 13000、18090、18091。 |
 | 只测 Minecraft 确认 | `yarn test:browser --config playwright.minecraft.config.ts --workers=1` 使用 18091，不能和默认配置并行。 |
 | 验证真实业务 HTTP、数据库和网关 | 走后端[官方 Velocity 隔离联调](../back-end/laslog-server/README.md#官方-velocity-隔离联调)，仍使用夹具身份。旧 `verifyGatewayBrowserNativeFlow` 依赖历史定制提供者，只用于[历史复现](../back-end/laslog-server/README.md#native-integration-verification)。 |
 

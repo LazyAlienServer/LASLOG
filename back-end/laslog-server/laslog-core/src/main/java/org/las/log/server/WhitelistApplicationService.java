@@ -5,12 +5,13 @@ import static org.las.log.server.WhitelistAccess.safe;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.text.InputText;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.WhitelistAccess.Mode;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -99,11 +100,12 @@ public final class WhitelistApplicationService {
 
     public WhitelistApplicationService(
             WhitelistApplicationMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             RuleAcceptanceMapper acceptances,
             WhitelistApplicationLifecycle lifecycle,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             String issuer,
@@ -119,7 +121,7 @@ public final class WhitelistApplicationService {
         this.lifecycle = lifecycle;
         this.clock = clock;
         this.reviews = Objects.requireNonNull(reviews);
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         audit =
                 new WhitelistMutationAudit(
@@ -209,7 +211,7 @@ public final class WhitelistApplicationService {
                             || rulesId == null
                             || key == null
                             || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-                    String text = ServerText.text(statement, 2000, true, true);
+                    String text = InputText.text(statement, 2000, true, true);
                     long version = version(rulesVersion);
                     return browser.ordinary(
                             actor,
@@ -379,7 +381,7 @@ public final class WhitelistApplicationService {
                             || entitlementId == null
                             || key == null
                             || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-                    String text = ServerText.text(statement, 2000, true, true);
+                    String text = InputText.text(statement, 2000, true, true);
                     long ruleVersion = version(rulesVersion);
                     long checkedRevision = revision(entitlementRevision);
                     return browser.ordinary(

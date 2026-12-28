@@ -4,7 +4,8 @@ import { fetchOwnBans, fetchOwnAppeals, submitAppeal, fetchAppeal, withdrawAppea
 import type { BanDetail, OwnAppeals, AppealDetail } from '~/utils/bans'
 import { normalizeServerText } from '~/utils/servers'
 
-const props = defineProps<{ serverRef: string }>()
+const props = defineProps<{ serverRef: string, focused?: boolean }>()
+const emit = defineEmits<{ accessChanged: [] }>()
 const session = useSession()
 const bans = shallowRef<BanDetail[] | null>(null)
 const checked = shallowRef<OwnAppeals | null>(null)
@@ -79,7 +80,10 @@ async function run<T>(request: () => Promise<T>, apply: (row: T) => void) {
   message.value = ''
   try {
     const result = await request()
-    if (live && current === generation) apply(result)
+    if (live && current === generation) {
+      apply(result)
+      return result
+    }
   } catch (value) {
     if (live && current === generation) failure(value)
   } finally {
@@ -87,16 +91,22 @@ async function run<T>(request: () => Promise<T>, apply: (row: T) => void) {
   }
 }
 
-function load() {
+async function load() {
   if (busy.value || !props.serverRef.trim()) return
   invalidate()
   bans.value = null
-  void run(
+  const result = await run(
     () => fetchOwnBans(props.serverRef.trim()),
     rows => {
       bans.value = rows
     },
   )
+  if (!live || !props.focused) return
+  const active = result?.filter(row => row.state === 'ACTIVE')
+  if (active?.length === 1) {
+    selected.value = active[0]!.banId
+    inspect()
+  }
 }
 
 function inspect() {
@@ -134,6 +144,7 @@ function submit() {
       bans.value = null
       statement.value = ''
       message.value = `申诉${row.repeated ? '原始提交已确认' : '已提交'}：${row.id}。提交不解除封禁，请重新读取本人记录。`
+      emit('accessChanged')
     },
   )
 }
@@ -150,6 +161,7 @@ function withdraw() {
         row.state === 'MOOT'
           ? '封禁已结束，申诉已无待决事项，不产生撤回冷却。'
           : '申诉已撤回，同一封禁需等待7天才能再次申诉。请重新读取本人记录。'
+      emit('accessChanged')
     },
   )
 }
@@ -201,6 +213,7 @@ watch(
   },
   { flush: 'sync' },
 )
+onMounted(() => { if (props.focused) void load() })
 onBeforeUnmount(() => {
   live = false
   invalidate()
@@ -225,7 +238,8 @@ onBeforeUnmount(() => {
     <div v-if="checked" class="entry-confirm">
       <BanFacts :ban="checked.ban" />
       <p v-if="checked.cooldownUntil">同一封禁申诉冷却至：{{ checked.cooldownUntil }}</p>
-      <form class="entry-form" @submit.prevent="submit">
+      <p v-if="focused && checked.items.some(row => row.state === 'SUBMITTED')">已有待审申诉，请查看下方记录。</p>
+      <form v-if="!focused || ready" class="entry-form" @submit.prevent="submit">
         <label for="appeal-statement">申诉说明（必填，最多2000码点）</label>
         <textarea id="appeal-statement" v-model="statement" :disabled="busy" rows="5" />
         <p>{{ [...statement].length }} / 2000 · 纯文本，无附件，提交后不能编辑。</p>

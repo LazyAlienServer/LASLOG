@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.binding.infrastructure.ManagedMinecraftHistoryMapper">
+    <resultMap id="row" type="org.las.log.gateway.binding.infrastructure.ManagedMinecraftHistoryMapper$Row">
+        <constructor>
+            <arg column="connection_id" javaType="java.util.UUID"/>
+            <arg column="mode" javaType="java.lang.String"/>
+            <arg column="confirmed_at" javaType="java.time.Instant"/>
+            <arg column="ended_at" javaType="java.time.Instant"/>
+            <arg column="retained_until" javaType="java.time.Instant"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="connections" resultMap="row" useCache="false" timeout="5">
+        SELECT c.connection_id,c.mode,c.confirmed_at,c.ended_at,n.ended_at + interval '2160 hours' AS retained_until,c.created_at
+        FROM laslog.gateway_game_connections c
+        JOIN laslog.gateway_native_connections n ON n.gateway_id=c.gateway_id AND n.native_handle=c.native_handle
+        WHERE c.principal_id=#{id} AND c.confirmed_at IS NOT NULL AND c.state IN('IDENTITY_CONFIRMED','ENDED')
+            AND (n.ended_at IS NULL OR n.ended_at &gt; #{cutoff}) AND NOT laslog.profile_is_suppressed(#{id})
+        <if test="after.time != null">AND (c.created_at,c.connection_id) &lt; (#{after.time},#{after.id})</if>
+        ORDER BY c.created_at DESC,c.connection_id DESC LIMIT #{limit}
+    </select>
+</mapper>

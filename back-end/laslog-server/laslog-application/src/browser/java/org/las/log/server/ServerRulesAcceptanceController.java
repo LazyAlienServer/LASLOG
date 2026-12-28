@@ -18,14 +18,25 @@ public final class ServerRulesAcceptanceController {
     private final ServerRulesAcceptanceService service;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
+    private final String defaultAddress;
 
     public ServerRulesAcceptanceController(
             ServerRulesAcceptanceService service,
             BrowserSessionAccess browserSession,
-            ApiErrorWriter errors) {
+            ApiErrorWriter errors,
+            org.springframework.core.env.Environment environment) {
         this.service = service;
         this.browserSession = browserSession;
         this.errors = errors;
+        try {
+            defaultAddress =
+                    ServerPresentation.address(
+                            environment.getProperty("laslog.server.default-connection-address"));
+        } catch (ApiException invalid) {
+            throw new IllegalArgumentException(
+                    "laslog.server.default-connection-address must be a host with an optional port",
+                    invalid);
+        }
     }
 
     @InitBinder
@@ -40,9 +51,21 @@ public final class ServerRulesAcceptanceController {
                 });
     }
 
+    @GetMapping("/api/v1/me/server-access")
+    public ResponseEntity<?> access(HttpServletRequest request, Authentication auth) {
+        return response(request, service.access(browserSession.actor(request, auth)));
+    }
+
     @GetMapping("/api/v1/servers/available")
     public ResponseEntity<?> available(HttpServletRequest request, Authentication auth) {
-        return response(request, service.available(browserSession.actor(request, auth)));
+        var actor = browserSession.actor(request, auth);
+        if (request.getQueryString() == null) return response(request, service.available(actor));
+        var terms = request.getParameterValues("q");
+        if (request.getParameterMap().size() != 1 || terms == null || terms.length != 1)
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        return response(
+                request,
+                service.search(actor, org.las.log.api.text.SearchTerms.require(terms[0]), 100));
     }
 
     @GetMapping("/api/v1/servers/{id}/preview")
@@ -53,6 +76,14 @@ public final class ServerRulesAcceptanceController {
                 .cacheControl(CacheControl.noStore())
                 .eTag(new ResourceVersion(Long.parseLong(detail.revision())).etag())
                 .body(detail);
+    }
+
+    @GetMapping("/api/v1/servers/{id}/presentation")
+    public ResponseEntity<?> presentation(
+            @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
+        return response(
+                request,
+                service.presentation(browserSession.actor(request, auth), id, defaultAddress));
     }
 
     @GetMapping("/api/v1/servers/{id}/rule-acceptance")

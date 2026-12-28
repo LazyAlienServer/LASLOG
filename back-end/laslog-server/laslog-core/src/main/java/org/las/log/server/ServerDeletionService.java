@@ -4,13 +4,15 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -47,8 +49,8 @@ public final class ServerDeletionService implements DomainAuthority {
     private final ServerDeletionMapper mapper;
     private final ServerMapper servers;
     private final ServerLifecycleMapper lifecycle;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
@@ -59,10 +61,11 @@ public final class ServerDeletionService implements DomainAuthority {
 
     public ServerDeletionService(
             ServerDeletionMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             ServerLifecycleMapper lifecycle,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
@@ -79,7 +82,7 @@ public final class ServerDeletionService implements DomainAuthority {
         this.passwords = passwords;
         this.clock = clock;
         this.issuer = issuer;
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         auditTx = new TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -93,6 +96,42 @@ public final class ServerDeletionService implements DomainAuthority {
                 caller -> view(server, mapper.raw(server), mapper.latest(server)));
     }
 
+    public OperationImpact requestImpact(EntryActor actor, UUID server) {
+        return browser(
+                actor,
+                false,
+                false,
+                caller -> {
+                    var row = servers.share(server);
+                    if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    var current = mapper.latest(server);
+                    requireArchived(row);
+                    requireRequestAvailable(current);
+                    var at = now();
+                    return new OperationImpact(
+                                    "SERVER_DELETE",
+                                    server,
+                                    server,
+                                    List.of(
+                                            Long.toString(row.revision()),
+                                            current == null
+                                                    ? "0"
+                                                    : Long.toString(current.revision()),
+                                            current == null ? "" : current.requestId().toString()),
+                                    OperationImpact.deadline(at),
+                                    List.of(
+                                            OperationImpact.change("START_30_DAY_WAIT"),
+                                            OperationImpact.change(
+                                                    "SERVER_DELETE_OWNED_RECORDS_AT_EXECUTION"),
+                                            OperationImpact.change(
+                                                    "SERVER_DELETE_REVOKES_LINKED_INVITES"),
+                                            OperationImpact.preserved(
+                                                    "SERVER_DELETE_RETAINS_INDEPENDENT_RIGHTS"),
+                                            OperationImpact.unknown("DELETION_CHILD_TOTALS")))
+                            .current(now());
+                });
+    }
+
     public List<History> history(EntryActor actor, UUID server) {
         return browser(
                 actor,
@@ -100,24 +139,23 @@ public final class ServerDeletionService implements DomainAuthority {
                 false,
                 caller -> {
                     view(server, mapper.raw(server), mapper.latest(server));
-                    return mapper.historyFor(server).stream()
-                            .map(
-                                    c -> {
-                                        boolean expired =
-                                                text.fields("SERVER_DELETION_CHANGE", c.eventId())
-                                                        .contains("reason");
-                                        return new History(
-                                                c.eventId(),
-                                                c.serverId(),
-                                                c.requestId(),
-                                                c.actorId(),
-                                                c.action(),
-                                                expired ? null : c.reason(),
-                                                c.occurredAt(),
-                                                c.retainUntil(),
-                                                expired);
-                                    })
-                            .toList();
+                    return text.project(
+                            "SERVER_DELETION_CHANGE",
+                            mapper.historyFor(server),
+                            ServerDeletionMapper.Change::eventId,
+                            (c, fields) -> {
+                                boolean expired = fields.contains("reason");
+                                return new History(
+                                        c.eventId(),
+                                        c.serverId(),
+                                        c.requestId(),
+                                        c.actorId(),
+                                        c.action(),
+                                        expired ? null : c.reason(),
+                                        c.occurredAt(),
+                                        c.retainUntil(),
+                                        expired);
+                            });
                 });
     }
 
@@ -134,7 +172,7 @@ public final class ServerDeletionService implements DomainAuthority {
         if (!Set.of("REQUEST", "CANCEL", "HOLD", "UNHOLD").contains(action == null ? "" : action)
                 || !confirmed
                 || reason == null) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        String text = ServerText.text(reason, 512, true, false);
+        String text = InputText.text(reason, 512, true, false);
         return browser(
                 actor,
                 true,
@@ -150,13 +188,11 @@ public final class ServerDeletionService implements DomainAuthority {
                                     expectedRevision,
                                     current == null ? "0" : Long.toString(current.revision())))
                         throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-                    if (!row.state().equals("ARCHIVED"))
-                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    requireArchived(row);
                     Instant time = now();
                     UUID id = current == null ? null : current.requestId();
                     if (action.equals("REQUEST")) {
-                        if (current != null && !current.state().equals("CANCELLED"))
-                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                        requireRequestAvailable(current);
                         id = BusinessIds.at(time);
                         current =
                                 new ServerDeletionMapper.Request(
@@ -204,7 +240,7 @@ public final class ServerDeletionService implements DomainAuthority {
                                             until)));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             actor.issuer(),
                                             actor.subject(),
@@ -226,7 +262,7 @@ public final class ServerDeletionService implements DomainAuthority {
                         int stored = mapper.recipient(id, recipient);
                         if ((stored != 0 && stored != 1) || !mapper.recipientStored(id, recipient))
                             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                        require(entry.notify(event, recipient, "SERVER_DELETION_" + action, time));
+                        require(entry.publish(event, recipient, "SERVER_DELETION_" + action, time));
                     }
                     requirePlatform(facts.own(actor.issuer(), actor.subject()));
                     return view(server, servers.get(server), mapper.latest(server));
@@ -362,7 +398,7 @@ public final class ServerDeletionService implements DomainAuthority {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -384,6 +420,15 @@ public final class ServerDeletionService implements DomainAuthority {
                     || failure instanceof SsoStateUnavailableException) throw failure;
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         }
+    }
+
+    private static void requireArchived(ServerMapper.Row row) {
+        if (!row.state().equals("ARCHIVED")) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    private static void requireRequestAvailable(ServerDeletionMapper.Request current) {
+        if (current != null && !current.state().equals("CANCELLED"))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
     private static void requirePlatform(Facts caller) {

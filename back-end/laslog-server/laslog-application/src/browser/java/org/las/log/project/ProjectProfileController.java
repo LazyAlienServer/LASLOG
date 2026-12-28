@@ -17,14 +17,20 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class ProjectProfileController {
     private final ProjectProfileService service;
+    private final ProjectProfileQueries profiles;
+    private final ProjectCompletionOperations completions;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public ProjectProfileController(
             ProjectProfileService service,
+            ProjectProfileQueries profiles,
+            ProjectCompletionOperations completions,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
         this.service = service;
+        this.profiles = profiles;
+        this.completions = completions;
         this.browserSession = browserSession;
         this.errors = errors;
     }
@@ -33,13 +39,17 @@ public final class ProjectProfileController {
     ResponseEntity<?> create(
             @RequestBody JsonNode body, HttpServletRequest request, Authentication auth) {
         noQuery(request);
-        body(body, "name", "summary", "confirmed");
+        boolean typed = body != null && (body.has("projectType") || body.has("businessStatus"));
+        if (typed) body(body, "name", "summary", "confirmed", "projectType", "businessStatus");
+        else body(body, "name", "summary", "confirmed");
         return response(
                 request,
                 service.create(
                         browserSession.actor(request, auth),
                         text(body, "name"),
                         summary(body),
+                        typed ? text(body, "projectType") : null,
+                        typed ? text(body, "businessStatus") : null,
                         bool(body, "confirmed"),
                         header(request, "Idempotency-Key", true),
                         RequestIdFilter.requestId(request)));
@@ -49,11 +59,154 @@ public final class ProjectProfileController {
     ResponseEntity<?> profile(
             @PathVariable String project, HttpServletRequest request, Authentication auth) {
         noQuery(request);
-        var value = service.profile(browserSession.actor(request, auth), uuid(project));
+        var value = profiles.profile(browserSession.actor(request, auth), uuid(project));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .eTag(new ResourceVersion(Long.parseLong(value.revision())).etag())
                 .body(ApiResponse.versioned(value));
+    }
+
+    @GetMapping("/api/v1/projects/{project}/classification")
+    ResponseEntity<?> classification(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                profiles.classificationPreview(browserSession.actor(request, auth), uuid(project)));
+    }
+
+    @PostMapping("/api/v1/projects/{project}/classification")
+    ResponseEntity<?> classify(
+            @PathVariable String project,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        noQuery(request);
+        body(
+                body,
+                "projectType",
+                "businessStatus",
+                "impact",
+                "acknowledged",
+                "managementVersion",
+                "ownerSetVersion",
+                "confirmed");
+        return response(
+                request,
+                service.classify(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        text(body, "projectType"),
+                        text(body, "businessStatus"),
+                        text(body, "impact"),
+                        bool(body, "acknowledged"),
+                        guard(body),
+                        header(request, "If-Match", false),
+                        header(request, "Idempotency-Key", true),
+                        RequestIdFilter.requestId(request)));
+    }
+
+    @PostMapping("/api/v1/projects/{project}/business-status")
+    ResponseEntity<?> businessStatus(
+            @PathVariable String project,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        noQuery(request);
+        boolean structured = body != null && body.has("completion");
+        if (structured || (body != null && body.has("note")))
+            body(
+                    body,
+                    "businessStatus",
+                    structured ? "completion" : "note",
+                    "managementVersion",
+                    "ownerSetVersion",
+                    "confirmed");
+        else body(body, "businessStatus", "managementVersion", "ownerSetVersion", "confirmed");
+        return response(
+                request,
+                service.changeBusinessStatus(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        text(body, "businessStatus"),
+                        nullableText(body, "note"),
+                        structured ? completionInput(body.get("completion")) : null,
+                        guard(body),
+                        header(request, "If-Match", false),
+                        header(request, "Idempotency-Key", true),
+                        RequestIdFilter.requestId(request)));
+    }
+
+    @GetMapping("/api/v1/projects/{project}/completions")
+    ResponseEntity<?> completionHistory(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        queryKeys(request, Set.of("page", "limit"));
+        return response(
+                request,
+                completions.completionHistory(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        NumberedPageParameters.parse(
+                                request.getParameter("page"), request.getParameter("limit"))));
+    }
+
+    @GetMapping("/api/v1/projects/{project}/completions/{completion}")
+    ResponseEntity<?> completion(
+            @PathVariable String project,
+            @PathVariable String completion,
+            HttpServletRequest request,
+            Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                completions.completion(
+                        browserSession.actor(request, auth), uuid(project), uuid(completion)));
+    }
+
+    @PostMapping(
+            value = "/api/v1/projects/{project}/completions/uploads",
+            consumes = "application/octet-stream")
+    ResponseEntity<?> stageCompletionImage(
+            @PathVariable String project, HttpServletRequest request, Authentication auth)
+            throws java.io.IOException {
+        queryKeys(
+                request,
+                Set.of("confirmed", "size", "managementVersion", "ownerSetVersion", "attemptId"));
+        if (!"true".equals(request.getParameter("confirmed"))) invalid();
+        long size = decimal(request.getParameter("size"));
+        String length = header(request, "Content-Length", false);
+        if (length != null && decimal(length) != size) invalid();
+        var staged =
+                completions.stageCompletionImage(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        uploadGuard(request),
+                        header(request, "If-Match", false),
+                        optionalId(request.getParameter("attemptId")),
+                        uuid(header(request, "Idempotency-Key", true)),
+                        size,
+                        request.getInputStream());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.of(request, staged));
+    }
+
+    @GetMapping("/api/v1/projects/{project}/completions/uploads/{upload}")
+    ResponseEntity<?> completionUpload(
+            @PathVariable String project,
+            @PathVariable String upload,
+            HttpServletRequest request,
+            Authentication auth) {
+        queryKeys(request, Set.of("managementVersion", "ownerSetVersion", "attemptId"));
+        return response(
+                request,
+                completions.completionUpload(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        uploadGuard(request),
+                        header(request, "If-Match", false),
+                        optionalId(request.getParameter("attemptId")),
+                        uuid(upload)));
     }
 
     @PutMapping("/api/v1/projects/{project}/profile")
@@ -108,6 +261,33 @@ public final class ProjectProfileController {
                         RequestIdFilter.requestId(request)));
     }
 
+    private static ProjectCompletions.Input completionInput(JsonNode input) {
+        if (input == null || !input.isObject()) invalid();
+        if (input.has("attemptId")) body(input, "summaryMarkdown", "attemptId");
+        else body(input, "summaryMarkdown");
+        return new ProjectCompletions.Input(
+                nullableText(input, "summaryMarkdown"),
+                input.has("attemptId") ? uuid(text(input, "attemptId")) : null);
+    }
+
+    private static ProjectProfileService.Guard uploadGuard(HttpServletRequest request) {
+        return new ProjectProfileService.Guard(
+                decimal(request.getParameter("managementVersion")),
+                decimal(request.getParameter("ownerSetVersion")),
+                true);
+    }
+
+    private static UUID optionalId(String value) {
+        return value == null ? null : uuid(value);
+    }
+
+    private static void queryKeys(HttpServletRequest request, Set<String> allowed) {
+        if (request.getParameterMap().entrySet().stream()
+                .anyMatch(
+                        field -> !allowed.contains(field.getKey()) || field.getValue().length != 1))
+            invalid();
+    }
+
     private static ProjectProfileService.Guard guard(JsonNode body) {
         return new ProjectProfileService.Guard(
                 version(body, "managementVersion"),
@@ -127,9 +307,12 @@ public final class ProjectProfileController {
     }
 
     private static String summary(JsonNode body) {
-        var value = body.get("summary");
-        if (value == null) invalid();
-        return value.isNull() ? null : text(body, "summary");
+        return nullableText(body, "summary");
+    }
+
+    private static String nullableText(JsonNode body, String field) {
+        var value = body.get(field);
+        return value == null || value.isNull() ? null : text(body, field);
     }
 
     private static boolean bool(JsonNode body, String field) {
@@ -139,9 +322,13 @@ public final class ProjectProfileController {
     }
 
     private static long version(JsonNode body, String field) {
+        return decimal(text(body, field));
+    }
+
+    private static long decimal(String value) {
         try {
-            String value = text(body, field);
-            if (!value.matches("0|[1-9][0-9]{0,18}")) throw new IllegalArgumentException();
+            if (value == null || !value.matches("0|[1-9][0-9]{0,18}"))
+                throw new IllegalArgumentException();
             return Long.parseLong(value);
         } catch (IllegalArgumentException failure) {
             invalid();

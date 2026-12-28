@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
+import { activityAccessDenied } from '~/utils/minecraft-activity'
 
 const props = defineProps<{ error: unknown, subject: string }>()
 defineEmits<{ retry: [] }>()
@@ -20,6 +21,6 @@ const message = computed(() => {
   <div>
     <p class="notice warning" role="alert">{{ message }}</p>
     <NuxtLink v-if="profileRequired" class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
-    <button v-else class="button secondary" type="button" @click="$emit('retry')">重新读取{{ subject }}</button>
+    <button v-else-if="!activityAccessDenied(error)" class="button secondary" type="button" @click="$emit('retry')">重新读取{{ subject }}</button>
   </div>
 </template>

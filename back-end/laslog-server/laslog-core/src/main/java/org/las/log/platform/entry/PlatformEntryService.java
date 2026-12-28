@@ -9,8 +9,11 @@ import java.util.List;
 import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
+import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.api.text.InputText;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryTransactions.Policy;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper.Invitation;
@@ -165,17 +168,16 @@ public final class PlatformEntryService {
                 requestId,
                 Policy.ORDINARY_SHARED,
                 () -> {
-                    var principal = mapper.findPrincipal(actor.issuer(), actor.subject());
-                    if (principal == null) return UNENTERED;
-                    tx.checkPrincipal(principal);
-                    var profile = mapper.entryProfile(principal.id());
-                    if (profile == null) return UNENTERED;
-                    if (profile.suspended())
+                    var snapshot = mapper.entrySnapshot(actor.issuer(), actor.subject());
+                    if (snapshot == null) return UNENTERED;
+                    EntryTransactions.checkPrincipal(snapshot.denied());
+                    if (snapshot.revision() == null) return UNENTERED;
+                    if (snapshot.suspended())
                         throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
                     List<String> missing =
-                            profile.hasHandle()
-                                    ? (profile.hasRequiredContact() ? List.of() : List.of("QQ"))
-                                    : (profile.hasRequiredContact()
+                            snapshot.hasHandle()
+                                    ? (snapshot.hasRequiredContact() ? List.of() : List.of("QQ"))
+                                    : (snapshot.hasRequiredContact()
                                             ? List.of("HANDLE")
                                             : List.of("HANDLE", "QQ"));
                     var initialization =
@@ -183,10 +185,10 @@ public final class PlatformEntryService {
                                     missing.isEmpty() ? "READY" : "PENDING_INITIALIZATION",
                                     missing);
                     return new EntryState(
-                            profile.member() ? "MEMBER" : "VISITOR",
-                            principal.id(),
-                            mapper.activeAdministrator(principal.id()),
-                            Long.toString(profile.revision()),
+                            snapshot.member() ? "MEMBER" : "VISITOR",
+                            snapshot.principalId(),
+                            snapshot.administrator(),
+                            Long.toString(snapshot.revision()),
                             initialization);
                 });
     }
@@ -292,13 +294,18 @@ public final class PlatformEntryService {
         if (pending) {
             if (scoped) terms.visitorGrants().preflight(actor, principal.id(), id);
             if (attached)
-                terms.memberOwner().preflight(actor, principal.id(), invitation, consents);
+                terms.memberOwner().preflight(actor, principal.id(), invitation.issue(), consents);
             terms.insertDeferred(invitation, principal.id(), consents, now);
         } else {
             if (attached)
                 entitlementIds =
                         terms.memberOwner()
-                                .apply(actor, principal.id(), invitation, consents, requestId);
+                                .apply(
+                                        actor,
+                                        principal.id(),
+                                        invitation.issue(),
+                                        consents,
+                                        requestId);
             if (scoped) terms.visitorGrants().apply(actor, principal.id(), id, requestId);
         }
         require(mapper.incrementInvitation(id));
@@ -313,12 +320,13 @@ public final class PlatformEntryService {
                         after,
                         requestId,
                         now);
-        require(mapper.notify(event, principal.id(), "INVITATION_REDEEMED", now));
+        require(mapper.publish(event, principal.id(), "INVITATION_REDEEMED", now));
         if (!principal.id().equals(invitation.issuerId()))
-            require(mapper.notify(event, invitation.issuerId(), "INVITATION_REDEEMED", now));
+            require(mapper.publish(event, invitation.issuerId(), "INVITATION_REDEEMED", now));
         if (scoped) terms.visitorGrants().recheck(id);
         if (attached) {
-            if (pending) terms.memberOwner().preflight(actor, principal.id(), invitation, consents);
+            if (pending)
+                terms.memberOwner().preflight(actor, principal.id(), invitation.issue(), consents);
             else terms.memberOwner().recheck(id, principal.id(), consents);
         }
         tx.commitBefore(invitation.expiresAt());
@@ -383,7 +391,7 @@ public final class PlatformEntryService {
                 MemberInvitationOwner.canonical(command.serverEntitlements()),
                 command.reason() == null
                         ? null
-                        : org.las.log.server.ServerText.text(command.reason(), 512, true, false));
+                        : InputText.text(command.reason(), 512, true, false));
     }
 
     private Issued issueLocked(
@@ -433,6 +441,20 @@ public final class PlatformEntryService {
         if (normalized.kind().equals("SCOPED_VISITOR")) terms.visitorGrants().recheck(id);
         if (attached) terms.memberOwner().recheckIssue(id, normalized.serverEntitlements());
         return new Issued(id, invitation.expiresAt(), secret.token(), false);
+    }
+
+    <T> T readInvitationHistory(
+            EntryActor actor,
+            UUID id,
+            String requestId,
+            java.util.function.BiFunction<UUID, Instant, T> work) {
+        return tx.run(
+                actor,
+                "INVITATION_HISTORY_READ",
+                id,
+                requestId,
+                Policy.QUALIFIED_SHARED,
+                () -> work.apply(administrator(actor).id(), tx.now()));
     }
 
     public Inspect administratorDetail(EntryActor actor, UUID id, String requestId) {
@@ -499,7 +521,7 @@ public final class PlatformEntryService {
                 mapper.shareProfile(principal.id())
                         ? mapper.profileWithReadiness(principal.id())
                         : null;
-        org.las.log.authorization.PlatformAuthority.require(
+        org.las.log.platform.PlatformAuthority.require(
                 "platform.invitation.manage",
                 principal,
                 facts == null ? null : facts.base(),
@@ -755,5 +777,21 @@ public final class PlatformEntryService {
             text.append('|').append(command.reason());
         }
         return InvitationTerms.digest(text.toString());
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(
+            EntryActor actor, UUID after, int limit, String requestId) {
+        return tx.run(
+                actor,
+                "INVITATION_REDEMPTION_READ",
+                null,
+                requestId,
+                Policy.ORDINARY_SHARED,
+                () ->
+                        ActionItem.page(
+                                mapper.pendingActions(
+                                        tx.ownPrincipal(actor), tx.now(), after, limit + 1),
+                                limit,
+                                tx::commitBefore));
     }
 }

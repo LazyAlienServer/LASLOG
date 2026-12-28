@@ -3,9 +3,19 @@ package org.las.log.server.infrastructure;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.api.text.SearchTerms;
+import org.las.log.server.ServerLink;
+import org.las.log.server.ServerPerson;
 
 @Mapper
-public interface ServerMapper {
+public interface ServerMapper extends org.las.log.server.ServerScopes {
+    record ReferenceGrant(UUID id, Instant until) {}
+
+    List<ReferenceGrant> referenceGrants(
+            @Param("principal") UUID principal,
+            @Param("ids") java.util.Set<UUID> ids,
+            @Param("at") Instant at);
+
     record Row(
             UUID id,
             String name,
@@ -21,7 +31,9 @@ public interface ServerMapper {
     record ManagedServer(
             UUID id, String name, long revision, Instant assignmentStart, Instant assignmentEnd) {}
 
-    record Link(String label, String url) {}
+    record ManagedPresence(long rowCount, Instant latestStart, Instant earliestEnd) {}
+
+    record Presentation(String connectionAddressOverride, String displayFields) {}
 
     record Rules(
             UUID id,
@@ -39,9 +51,6 @@ public interface ServerMapper {
             Instant expiresAt,
             String state,
             Instant endedAt) {}
-
-    record Person(
-            UUID principalId, String kind, String handle, String displayName, boolean hasAvatar) {}
 
     record Receipt(String fingerprint, UUID serverId, Instant expiresAt) {}
 
@@ -64,9 +73,40 @@ public interface ServerMapper {
 
     Row share(@Param("id") UUID id);
 
+    @Override
+    Scope shareScope(@Param("id") UUID id);
+
+    @Override
+    List<Scope> shareScopes(@Param("ids") List<UUID> ids);
+
+    @Override
+    ActiveAssignment activeAssignment(
+            @Param("server") UUID server,
+            @Param("principal") UUID principal,
+            @Param("time") Instant time);
+
+    @Override
     List<UUID> shareActiveIds(@Param("ids") List<UUID> ids);
 
+    List<Row> shareActiveRows(@Param("ids") List<UUID> ids);
+
+    List<Row> shareOrderedRows(@Param("ids") List<UUID> ids);
+
+    record SearchRow(UUID serverId, String name, String summary, int rank, Instant supportUntil) {}
+
+    List<SearchRow> searchParticipants(
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("at") Instant at,
+            @Param("search") SearchTerms search,
+            @Param("limit") int limit);
+
     List<ManagedServer> managed(
+            @Param("principal") UUID principal,
+            @Param("platform") boolean platform,
+            @Param("time") Instant time);
+
+    ManagedPresence managedPresence(
             @Param("principal") UUID principal,
             @Param("platform") boolean platform,
             @Param("time") Instant time);
@@ -85,6 +125,14 @@ public interface ServerMapper {
 
     int advance(@Param("id") UUID id, @Param("time") Instant time);
 
+    Presentation presentation(@Param("id") UUID id);
+
+    int updatePresentation(
+            @Param("id") UUID id,
+            @Param("address") String address,
+            @Param("fields") String fields,
+            @Param("time") Instant time);
+
     int intake(@Param("id") UUID id, @Param("intake") String intake, @Param("time") Instant time);
 
     Rules rules(@Param("id") UUID id);
@@ -97,15 +145,15 @@ public interface ServerMapper {
             @Param("version") long version,
             @Param("time") Instant time);
 
-    List<Link> links(@Param("id") UUID id);
+    List<ServerLink> links(@Param("id") UUID id);
 
     int clearLinks(@Param("id") UUID id);
 
-    int insertLinks(@Param("id") UUID id, @Param("links") List<Link> links);
+    int insertLinks(@Param("id") UUID id, @Param("links") List<ServerLink> links);
 
     List<Assignment> assignments(@Param("server") UUID server);
 
-    List<Person> people(@Param("ids") List<UUID> ids);
+    List<ServerPerson> people(@Param("ids") List<UUID> ids);
 
     Assignment assignment(@Param("id") UUID id);
 

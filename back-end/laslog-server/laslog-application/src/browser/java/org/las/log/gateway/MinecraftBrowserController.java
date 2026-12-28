@@ -31,14 +31,14 @@ public final class MinecraftBrowserController {
 
     @PostMapping("/api/v1/minecraft/challenges/inspect")
     public ResponseEntity<?> inspect(HttpServletRequest request, Authentication auth) {
-        var body = org.las.log.gateway.login.GatewayLoginController.readBody(request);
+        var body = org.las.log.gateway.GatewayJson.read(request);
         shape(body, "token");
         return response(request, service.inspect(browserSession.actor(request, auth), token(body)));
     }
 
     @PostMapping("/api/v1/minecraft/challenges/confirm")
     public ResponseEntity<?> confirm(HttpServletRequest request, Authentication auth) {
-        var body = org.las.log.gateway.login.GatewayLoginController.readBody(request);
+        var body = org.las.log.gateway.GatewayJson.read(request);
         shape(body, "token", "confirmed");
         if (!body.get("confirmed").isBoolean()) invalid();
         return response(

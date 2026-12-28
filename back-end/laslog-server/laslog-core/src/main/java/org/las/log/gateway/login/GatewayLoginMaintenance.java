@@ -8,21 +8,21 @@ import org.springframework.context.SmartLifecycle;
  * admission.
  */
 public final class GatewayLoginMaintenance implements SmartLifecycle {
-    private final GatewayLoginService service;
+    private final GatewayLoginCleanup cleanup;
     private final GatewayLoginProperties policy;
     private volatile ScheduledExecutorService worker;
     private static final org.slf4j.Logger LOG =
             org.slf4j.LoggerFactory.getLogger(GatewayLoginMaintenance.class);
 
-    public GatewayLoginMaintenance(GatewayLoginService service, GatewayLoginProperties policy) {
-        this.service = service;
+    public GatewayLoginMaintenance(GatewayLoginCleanup cleanup, GatewayLoginProperties policy) {
+        this.cleanup = cleanup;
         this.policy = policy;
     }
 
     @Override
     public synchronized void start() {
         if (worker != null) return;
-        service.maintain(policy.maintenanceBatch());
+        cleanup.maintain(policy.maintenanceBatch());
         worker =
                 Executors.newSingleThreadScheduledExecutor(
                         task -> {
@@ -33,7 +33,7 @@ public final class GatewayLoginMaintenance implements SmartLifecycle {
         worker.scheduleWithFixedDelay(
                 () -> {
                     try {
-                        service.maintain(policy.maintenanceBatch());
+                        cleanup.maintain(policy.maintenanceBatch());
                     } catch (RuntimeException unavailable) {
                         LOG.warn("Gateway login maintenance is unavailable");
                     }

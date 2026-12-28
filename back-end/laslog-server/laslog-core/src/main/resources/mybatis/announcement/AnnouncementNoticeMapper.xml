@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.announcement.AnnouncementNoticeMapper">
+    <select id="read" resultMap="org.las.log.platform.notification.infrastructure.NotificationMapper.contextMatch" useCache="false">
+        WITH <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contextEvents"/>,
+        evidence AS (
+          SELECT e.event_id,e.target_id AS revision_id,e.announcement_id,false AS mentioned
+          FROM requested n JOIN laslog.announcement_changes e ON e.event_id=n.event_id AND n.notice_kind=e.action
+          WHERE e.retain_until&gt;#{now}
+          UNION ALL
+          SELECT e.event_id,NULL::uuid,e.target_id,true
+          FROM requested n JOIN laslog.platform_audit_events e ON e.event_id=n.event_id AND e.action=n.notice_kind
+          WHERE n.notice_kind='ANNOUNCEMENT_MENTIONED' AND e.outcome='SUCCEEDED'
+            AND e.reason='CHANGE_CONFIRMED' AND e.retain_until&gt;#{now} AND #{viewer.ready}
+        ), candidates AS MATERIALIZED (
+          SELECT e.event_id,CASE WHEN e.mentioned THEN a.current_revision ELSE e.revision_id END AS revision_id,e.mentioned,a.*
+          FROM evidence e JOIN laslog.announcements a ON a.announcement_id=e.announcement_id
+          WHERE a.state IN ('PUBLISHED','ARCHIVED')
+          ORDER BY a.announcement_id FOR SHARE OF a
+        ),
+        <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contentAudience">
+            <property name="objectId" value="announcement_id"/><property name="resourceKind" value="ANNOUNCEMENT"/>
+            <property name="resourceRead" value="announcement.read"/>
+        </include>
+        SELECT a.event_id,
+            CASE WHEN a.mentioned THEN 'AVAILABLE'
+                 WHEN h.principal_id IS NOT NULL THEN 'ACKNOWLEDGED'
+                 WHEN a.revision_id&lt;&gt;a.current_revision THEN 'SUPERSEDED'
+                 WHEN a.state='ARCHIVED' OR a.expires_at&lt;=#{now} THEN 'CLOSED'
+                 WHEN a.requires_ack THEN 'PENDING' ELSE 'AVAILABLE' END AS status,
+            CASE WHEN a.revision_id=a.current_revision THEN 'ANNOUNCEMENT' END AS target_kind,
+            CASE WHEN a.revision_id=a.current_revision THEN a.announcement_id END AS target_id,NULL::uuid AS parent_id,
+            CASE WHEN a.revision_id=a.current_revision THEN r.title END AS label,
+            CASE WHEN NOT a.mentioned AND a.revision_id=a.current_revision
+                      AND a.state='PUBLISHED' AND a.expires_at&gt;#{now} THEN a.expires_at END AS deadline,
+            a.read_until AS authority_until
+        FROM audience a JOIN laslog.announcement_revisions r ON r.announcement_id=a.announcement_id AND r.revision_id=a.current_revision
+        LEFT JOIN laslog.announcement_acknowledgements h ON h.announcement_id=a.announcement_id
+            AND h.revision_id=a.revision_id AND h.principal_id=#{viewer.principal} AND (h.retain_until IS NULL OR h.retain_until&gt;#{now})
+    </select>
+</mapper>

@@ -4,8 +4,8 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.BusinessIds;
 import org.las.log.platform.deletion.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 
@@ -15,8 +15,8 @@ import org.springframework.transaction.support.*;
 public final class ProjectDeletionExecutor implements SuppressionReplay.Owner {
     private final ProjectDeletionMapper deletions;
     private final ProjectMembershipMapper members;
-    private final GovernanceMapper governance;
-    private final EntryMapper entry;
+    private final AuthorityRevision governance;
+    private final NotificationPublisher publisher;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
     private final String issuer;
@@ -26,8 +26,8 @@ public final class ProjectDeletionExecutor implements SuppressionReplay.Owner {
     public ProjectDeletionExecutor(
             ProjectDeletionMapper deletions,
             ProjectMembershipMapper members,
-            GovernanceMapper governance,
-            EntryMapper entry,
+            AuthorityRevision governance,
+            NotificationPublisher publisher,
             SuppressionLedger ledger,
             UUID ledgerId,
             String issuer,
@@ -36,7 +36,7 @@ public final class ProjectDeletionExecutor implements SuppressionReplay.Owner {
         this.deletions = deletions;
         this.members = members;
         this.governance = governance;
-        this.entry = entry;
+        this.publisher = publisher;
         this.ledger = ledger;
         this.ledgerId = ledgerId;
         this.issuer = issuer;
@@ -129,7 +129,7 @@ public final class ProjectDeletionExecutor implements SuppressionReplay.Owner {
                     if (project != null)
                         for (UUID recipient : members.owners(root.rootId())) {
                             int notified =
-                                    entry.notify(
+                                    publisher.publish(
                                             root.auditId(),
                                             recipient,
                                             "PROJECT_DELETED",

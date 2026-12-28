@@ -6,15 +6,23 @@
 
 ## 归属、当前读取和权限
 
-作品恰属一个不可变PERSONAL主体或PROJECT项目。项目作品另存服务器取实际caller的不可变创建者UUID，客户端不能设置、普通详情不输出；创建不自动署名。署名、成员身份和创建者身份不转移所有权、不授编辑权。个人创建/管理需当前active Platform Member，owner固定本人。个人初始MEMBER_VISIBLE/admission=false；PRIVATE仅owner/platform与通过双门槛的访客。PROJECT继承父可见性/准入，个人控制字段为null。
+作品恰属一个不可变 PERSONAL 主体或 PROJECT 项目。服务端记录实际创建者，客户端不能赋值，普通详情不输出。V103 起新建个人或项目作品时，在同一事务将创建者列为首位作者，以创建操作作为本人同意，不发邀请、不补历史作品。署名和创建者均不转移所有权。个人创建/管理及独立访客双门槛不变，项目作品继承父可见性和准入。
 
 平台可继承读，不继承普通写。代行只能独立干预路由，当前正式管理员、context=VIOLATION/SECURITY_EVENT/OWNER_UNAVAILABLE/DISPUTE/OWNER_REQUEST及必填单行reason≤512码点，通知个人owner或所有项目owner并审计。不新增MFA或普通编辑密码要求。既有work.read只授权精确已发布个人作品，需owner开启准入和有效平台分配；项目child使用既有project.content.read的WORK→PROJECT绑定。不新增第八访客键；grant不开放个人草稿/归档或管理，owner受限使访客失效但不删grant。
 
-六个ORDINARY可分配键为project.work.create/edit/publish/archive/attribution.manage/draft.delete。普通角色只允许这六个；单一管理员配置允许原project.member.manage、project.role_assignment.manage、project.profile.update加六个。project.work.deletion.request/cancel是OWNER_RESERVED，未知/治理/公告/投票键不能进入ordinary。manager-read只求edit/publish/archive/attribution.manage/draft.delete五键当前支持并集，不含create；有无限期支持则无限期，否则取有效支持最晚expiry，同时重查原proof deadline。
-
-PROJECT DRAFT精确创建者在同项目仍有当前project.work.create支持时可只读（含曾发布后撤回）；失去成员/角色/期限、父read屏障、暂停/删除隐藏均不可绕。该分支不增加mutable/edit/publish，也不开放UNUSED、summary、MANAGEMENT、audit或无关pending。
+当前有效项目成员可以创建作品，并管理本人创建的精确作品（编辑、发布／归档、邀请及未发布草稿删除）；负责人及有资格的在任管理员也可日常管理项目作品。永久删除已发表作品仍为核心治理。没有普通角色或管理员配置，`project.work.create` 为 PROJECT 作用域，五个日常作品键为 WORK 精确作用域。精确 AUTHOR 须显式确认协作，且同一次项目成员关系持续有效，才可以编辑这件作品的文字、封面和附件；不能发布、管理署名、删除草稿或执行核心治理。CONTRIBUTOR、外部署名和既有署名不自动授予上述能力。项目／作品冻结和父受众边界继续生效。
 
 GET /api/v1/works先SQL授权再分页：READABLE缺省为当前可读；MANAGEABLE为当前manager/owner/platform管理授权，保冻结只读摘要，不代表每项动作可执行；MINE为当前可读且PERSONAL owner=caller或PROJECT immutable creator=caller。加入项目、任项目负责人、管理他人作品或作者/贡献者署名都不会把他人项目作品加入MINE。本人退出后若仍有正常受众读取支持，本人创建的已发布作品仍可在MINE。模式可重叠、不授权限；owner/state筛选只收窄。cursor绑定规范relationship及owner/state/order/limit、principal/login/process/time generation，原五分钟不续。
+
+## V9 作品目录与标签
+
+`GET /api/v1/works/catalogue` 与原列表共用授权谓词；默认只读已发布作品。可按 `state`、`relationship`、`project`、已确认作者 `author`（不含 `@`）或资料 `person`（仅已发布且拥有或已确认为作者、贡献者）收窄。`q` 按空白分词，所有词须在标题或可展示简介中出现，不查询完整正文。缺手动简介时只使用保存内容时生成的纯文本摘要。搜索默认按完全匹配、前缀、标题包含、跨字段、仅摘要顺序，同级按最新更新和 UUID；也可显式选择首发新旧或最近更新。未记录历史首发时不显示推测日期；排序可回落到创建时间。
+
+目录项只返回卡片字段：标题、简介、时间、已授权当前封面、最多三位可展示的已确认作者及人数、标签和可读父项目名称；不含正文、创建者、贡献者、不可披露身份或点赞数字。封面不存在或不可读时只展示文字，不使用正文图或占位图。旧 `GET /api/v1/works` 保留原字段、状态默认、创建时排序和五分钟游标。
+
+目录响应只含 `items,nextCursor`，默认每批 20（1–100）。普通已发布列表的游标限同一个有效登录及条件，其余模式的游标保留五分钟。每次重查授权；`anchor` 在同一查询中从当前仍可读的准确作品处重新开始，不同传 `cursor`，不可读与缺失均为 404。浏览器持续追加、虚拟渲染，保留手动继续与失败重试入口；不轮询，也不把关键词、人、游标或位置写入列表网址。
+
+作品创建和内容保存可选 `tags` 数组，最多五项、每项标准化后 1–32 码点。去首尾空白、压缩内部空格；匹配键折叠 ASCII 大小写及全角字母数字，不改标点、不合并近义词。重复键去重；显示使用该作品的可见拼写。省略不改现有标签，空数组清空。版本、幂等、确认及强 ETag 与内容写入相同，不触发上传或署名。`GET /works/{w}/tags` 返回同一作品版本的标签。目录 `tags` 为 URL 编码的 JSON 字符串数组，`tagMatch=ALL|ANY` 默认为全部。`GET /works/catalogue/tags` 返回当前授权范围内最多十项匹配标签及其可见使用数；不披露其他作品的拼写、次数或存在性。删除作品同时移除标签关联及仅该作品使用的词条。
 
 ## 当前原文与未来安全渲染
 
@@ -24,7 +32,7 @@ title必填单行≤128 Unicode scalar；summary可空多行≤2000；body可空
 
 本站图片标准写法为`![说明](/api/v1/works/{workId}/files/{fileId}/content?disposition=inline)`。CommonMark真实图片节点提取完整INLINE_IMAGE集合，含引用式/去重，不计代码/HTML节点/普通链接/未使用定义/alt内嵌图片。仅精确根相对content路径或配置publicOrigin同origin绝对HTTPS，严格UUID、无userinfo/fragment、无query或唯一disposition=inline；不信请求Host。识别到的路径若跨work/不存在/DELETING统一404且保旧正文/用途。其它图片URL保原文但未来渲染不得请求。
 
-未来图片仅规范本站inline或无userinfo绝对HTTPS，禁协议相对/http/data/file/javascript及任意本站页面src；浏览器直连外链lazy/no-referrer，不抓取/代理、不计本站库存，第三方可见IP且可失效。CSP只为图片放self/HTTPS，不放脚本/iframe。保存最终fresh事务原子更新正文/INLINE_IMAGE差集，客户端不提交inlineImageFileIds。
+阅读页只渲染当前作品的受保护内嵌图片，不请求外链或任意本站地址。已获编辑权的作品编辑器可选择、拖入、粘贴新增图片，确认后写入[设备草稿](../engineering/backend-boundaries.md#存储边界与恢复)。手动保存时才上传，使用当前可用文件 ID 替换本地引用；库存中的已有图片不复制到设备草稿。作品文件库直接上传仍立即入库。保存最终事务原子更新正文和 INLINE_IMAGE 差集，客户端不提交 inlineImageFileIds。
 
 ## 统一私有库存与用途
 
@@ -42,7 +50,11 @@ title必填单行≤128 Unicode scalar；summary可空多行≤2000；body可空
 
 version为当前内容/治理；filesVersion为库存/用途，初值0。正文/生命周期/可见性/当前署名推进work version；正文图片差集另推进filesVersion；file-uses推进两者。纯上传/删UNUSED只推进filesVersion/fileBytes，不改正文version/updatedAt/详情强ETag。编辑器上传时保原草稿vN，不借receipt/summary偷升CAS；真实并发编辑仍412。详情不含动态库存字段。
 
-署名需已有LASLOG主体AUTHOR/CONTRIBUTOR同意：每work/principal/type一个有效PENDING，原30天不续；重复返回原请求不增审计/通知，即使正文版本变。精确目标accept/reject，manager cancel pending/remove current，本人withdraw。self只检查当前login/已知profile/精确绑定及非冻结，不要求项目成员/body read，也不授一般访问。本人inbox/关系只给ID/owner scope/type/deadline，不泄私有title/body/其它pending。当前关系保position；移除删当前行，仅留最小consent/action证据。
+他人署名须由准确的、已初始化的 LAS LOG 主体同意；同一作品和主体只能有一种当前署名及一个有效待决邀请。两类邀请都可发送给符合条件的项目外用户；界面按作者或贡献者选择、项目成员优先，每次独立确认和查证回执，不提供批量命令。相同邀请重复请求不再审计或通知、不延长原 30 天期限；角色或用途不同则冲突。变更署名先移除再邀请，拒绝或到期不恢复旧署名。作者与贡献者分别按确认顺序展示，不手动排序。待确认不阻塞发布，管理者可看到当前待确认数量，读者只看到已确认的署名。
+
+精确受邀人接受或拒绝，署名管理者取消邀请或移除关系，本人可退出。本人操作不要求项目成员身份或正文读取权，但仍按当前登录、精确身份、版本和冻结状态核验。本人待办与署名管理共用处理入口，只显示 ID、归属范围、类型及截止或确认时间，不泄露私有标题、正文或他人邀请。「参与创作」只列独立可读的已署名作品；个人主页只列独立可读的已发布个人归属或有效署名内容，不公开仅有项目创建者关系的作品。
+
+既有 AUTHOR 的协作复核须用可选 `authorEditFor` 针对当前署名 ID 及精确版本发起，是允许已有署名与待决邀请并存的唯一例外，仍占用同一待决位置和原 30 天期限。接受时重新核发起人与目标实时资格、原发起关系／任期及双方成员关系、署名和请求版本、时间及父状态，成功不改原署名 ID、接受依据、顺序或时间。失败或拒绝不改变原署名；同键只重读原回执，不能复活旧权限。移除原署名时取消仍有效的关联复核，旧回应不能恢复授权。移除或退出署名不影响独立读取或创建者原有权限。成员离开后重加入、撤销或替换任期也不能被旧邀请绕过；昵称变化不影响精确主体绑定。
 
 归档/暂停/删除WAITING/HELD/EXECUTING冻结普通mutation，含本人接受/拒绝/撤回；自动到期继续，worker迟到不延长期限。work自身RESTORE/曾发布7天删除例外不绕父冻结。删除主体在仍存项目作品只投影最小已删除用户/UUID/position，不留昵称/头像/联系方式。可逆限制/DEMOTE不删个人作品，仅可信eligible且非conflicted的ACCOUNT_DELETED永久事实触发。
 
@@ -65,18 +77,18 @@ version为当前内容/治理；filesVersion为库存/用途，初值0。正文/
 | POST /works/{w}/files | raw application/octet-stream；query必填fileName/size非负decimal long/confirmed=true＋key/CSRF；无client hash/work If-Match，Content-Length可选且须匹配size，合法chunked可用；201 UNUSED receipt |
 | POST /works/{w}/file-uses | `{version,addDownloadFileIds,removeDownloadFileIds,coverFileId,confirmed}`＋work If-Match；数组各≤100无重复/重叠，同work ACTIVE；保INLINE_IMAGE |
 | DELETE /works/{w}/files/{f} | `{filesVersion,confirmed}`＋files If-Match；当前edit且零用途才DELETING/排intent；仍用409；非unlink证明 |
-| GET/HEAD /works/{w}/files/{f}/content | 唯一binary路径；disposition=attachment默认/inline；有用途跟当前read，UNUSED仅manager；跨scope/DELETING/未授权404 |
+| GET/HEAD /works/{w}/files/{f}/content | `inline` 仅图片：用中图片按当前 read 授权，未用图片需 manager。`attachment` 为默认：当前封面或有下载用途的附件允许读者访问，其余需 manager。查看器下载 GET 须同时传 `disposition=attachment&purpose=DOWNLOAD_ATTACHMENT` 并有当前下载用途。仅 GET 接受 `variant=thumbnail\|preview`，隐含 inline，与显式 attachment 冲突。跨 scope、DELETING 或未授权返回 404。 |
 | GET /works/{w}/files/summary | manager-only `{filesVersion,fileBytes,usedBytes,unusedBytes,maxTotalBytes}`全decimal字符串；used/unused互斥非用途相加；no-store无ETag |
 | GET /works/{w}/attributions | 当前关系/profile或最小deleted-user，动态无ETag |
 | GET /works/{w}/attributions/{a} | 当前reader/精确本人/manager；`{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag，不嵌profile |
-| GET /works/{w}/attribution-targets | 当前attribution manager已知profile分页 |
-| GET/POST /works/{w}/attribution-requests | manager列表项`{requestId,workId,principalId,type,createdAt,expiresAt,effectiveState,initiatorId}`无ETag/revision/requestVersion，写前GET子详情；POST `{version,principalId,type,confirmed}`＋work If-Match |
-| GET /works/{w}/attribution-requests/{r} | manager/精确目标，固定请求字段/request revision ETag |
-| POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed}` ACCEPT/REJECT＋request If-Match |
+| GET /works/{w}/attribution-targets | 当前署名管理者搜索 `q` 或按 `principalId` 复核所选人（与 `q`、cursor 互斥）；项目成员优先，排除任何类型已有署名或有效待决者 |
+| GET/POST /works/{w}/attribution-requests | 管理列表含 `pendingCount`，列表项无请求版本／ETag；POST 单人 `{version,principalId,type,confirmed,authorEditFor?}`＋work If-Match |
+| GET /works/{w}/attribution-requests/{r} | manager/精确目标；`authorEditDisclosed` 披露协作，`authorEditFor` 标识精确原署名或为空，使用请求版本 ETag |
+| POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed,authorEditConfirmed?}` ACCEPT/REJECT＋request If-Match；同意披露协作的作者邀请时 `authorEditConfirmed:true` |
 | DELETE /works/{w}/attribution-requests/{r} | manager `{requestVersion,confirmed}`＋request If-Match |
 | DELETE /works/{w}/attributions/{a} | self/manager `{attributionVersion,confirmed}`＋relation If-Match |
 | GET /me/work-attribution-requests | 本人有效pending缺省，可选state |
-| GET /me/work-attributions | 本人当前关系，可选type/workId，无私有title/body |
+| GET /me/work-attributions | 本人当前关系含 `acceptedAt`，可选 `type`／`workId`，无私有标题或正文 |
 | GET /works/{w}/audit | 当前personal owner/project owner/work manager/platform最小元数据，无正文历史；root后仅当前platform |
 | GET /me/work-operations/by-key、/me/work-operations/{op} | 当前actor本人的最小receipt，by-key用原header |
 
@@ -86,13 +98,17 @@ receipt=`{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVer
 
 ## 传输、存储与失败
 
+[私有存储边界与恢复](../engineering/backend-boundaries.md#存储边界与恢复)：启动在停写条件下分批核验存活对象和作品用途。删除命令只在事务提交后处理意图；孤儿在启动和定时维护时轮转扫描目录。PT24H 是最短保护期，不保证届时立即回收。在读、在写或仍有存活库存的文件均不能作为孤儿删除。
+
 单应用/单writer/独占私有卷。LASLOG_WORK_STORAGE_ROOT必须已存在绝对私有目录，不在源码/build/static/易失层；LASLOG_WORK_STORAGE_ID显式UUID与PG及.laslog-store-id一致。已有数据缺/错marker/卷拒绝，不造空卷。.writer.lock持至关闭，第二writer拒绝；UUID路径staging/{fileId}.part、objects/{末两hex}/{fileId}.bin，NOFOLLOW/root/普通文件检查；operator ACL，POSIX0700/0600或Windows受管继承ACL。
 
-上传非阻塞抢global4/per-actor2槽，下载8；满503 FILE_TRANSFER_BUSY不无限排队。内存预留声明磁盘bytes，安全水位1GiB。65536固定buffer流式长度/SHA，最多读声明剩余+1；超声明/容量413，EOF短422，零字节可用。force并同卷ATOMIC_MOVE不覆盖，不支持503不copy降级。最终短事务fresh identity/精确edit/父barrier/真实容量再ACTIVE/receipt/audit/必需intent；长I/O无DB锁/连接。提交未知保私有blob待reconcile，不误删可能已提交库存。丢成功回复查原key/明确原样重试，禁止自动POST/新key重放；进度100%仅已传输/提交中，201或原成功receipt才完成。
+上传非阻塞抢全站 4/每人 2 槽；下载全站 32/普通 24、每人总计 8/普通 4，满时返回 503 `FILE_TRANSFER_BUSY`。仅服务器命中的就绪派生图可用预留槽；原图回落、原图、附件和调查均走普通预算。内存预留声明磁盘 bytes，安全水位 1 GiB。65536 固定 buffer 流式长度/SHA，最多读声明剩余+1；超声明/容量 413，EOF 短 422，零字节可用。force 并同卷 ATOMIC_MOVE 不覆盖，不支持时 503，不 copy 降级。最终短事务 fresh identity/精确 edit/父 barrier/真实容量再 ACTIVE/receipt/audit/必需 intent；长 I/O 无 DB 锁/连接。提交未知保私有 blob 待核对，不误删可能已提交库存。丢成功回复查原 key/明确原样重试，禁止自动 POST/新 key 重放；进度 100% 仅已传输/提交中，201 或原成功 receipt 才完成。
+
+`thumbnail` 最大长边 480 px、`preview` 最大长边 1600 px，不放大。确认静态的光栅图可回落到原图并使用普通预算；动图返回首帧及 `X-Image-Animated: true`，首帧未就绪时返回 503，不能回落到原件。无法识别为安全静态回落或受支持的动图时返回 422 `IMAGE_NOT_DISPLAYABLE`。原图及每个派生表示使用其实际媒体类型、长度、强 ETag 和 Range；始终 `no-store`、`nosniff`。派生图不计入作品限额并随原图删除。
 
 同步请求scope持不可变blob pin及所有子流直到Spring转换真正结束，含multipart尾/HEAD/304/416/异常/断连。所有unlink共用coordinator；子流close不还pin，filter finally先关全部handle再pin再槽；不安全close保删除阻挡/health DOWN。逻辑删除拒新pin，既有pin可读完。复制无事务；PT30M软预算/原proof检查只在I/O返回后协作，不硬取消阻塞socket/disk，不即时回收已发/代理缓冲字节。
 
-Spring7.0.9 Resource/ResourceRegion负责GET Range/复制：普通200、有效单/多206、坏/越界/未知单位通常416 bytes */N，专用适配保证空体/Content-Length:0；不自写Range parser/error code。框架最多100段、多段合计<N。独立HEAD授权/open metadata但不读正文，忽略Range，200/full size/Accept-Ranges；If-None-Match可304。GET If-Range仅唯一匹配强SHA tag保Range，弱/date/失配屏蔽Range回完整200。binary no-store/nosniff/X-Request-Id/安全UTF8 disposition/SHA强ETag，无Last-Modified；handoff后异常rethrow/终止，不因尚未committed而追加JSON，预检失败仍JSON。
+Spring Framework 的 `Resource`／`ResourceRegion` 负责 GET Range/复制：普通200、有效单/多206、坏/越界/未知单位通常416 bytes */N，专用适配保证空体/Content-Length:0；不自写Range parser/error code。框架最多100段、多段合计<N。独立HEAD授权/open metadata但不读正文，忽略Range，200/full size/Accept-Ranges；If-None-Match可304。GET If-Range仅唯一匹配强SHA tag保Range，弱/date/失配屏蔽Range回完整200。binary no-store/nosniff/X-Request-Id/安全UTF8 disposition/SHA强ETag，无Last-Modified；handoff后异常rethrow/终止，不因尚未committed而追加JSON，预检失败仍JSON。
 
 错误FILE_LIMIT_EXCEEDED413、FILE_CONTENT_INVALID422、IMAGE_NOT_DISPLAYABLE422、FILE_IN_USE409、FILE_UPLOAD_IN_PROGRESS409、FILE_TRANSFER_BUSY/FILE_STORAGE_UNAVAILABLE/FILE_TRANSFER_FAILED503、WORK_READ_ONLY409。无客户端hash mismatch/必需length/自定义Range码。代理413/408/502/504可能非JSON；错误不带路径/原文/文件内容/异常message。Tomcat30s connection-timeout、threads200/queue100/connections256/accept100不是全上传硬期限；精确代理和日志隐私见[操作手册](../../../docs/zh-CN/operations/recovery.md)。
 
@@ -122,7 +138,9 @@ purge先为全部UNUSED/DELETING等库存持久化无FK的storeId/fileId/期望s
 | files.max-total-bytes | 50000000，正long小于2000000000，全部ACTIVE含UNUSED |
 | text.title-max-codepoints / summary-max-codepoints / body-max-codepoints | 128 / 2000 / 100000 |
 | transfer.soft-timeout / buffer-bytes | PT30M / 65536上传buffer，不自写下载转换器 |
-| upload.concurrent / per-actor-concurrent / download.concurrent | 4 / 2 / 8，非阻塞取槽 |
+| upload.concurrent / upload.per-actor-concurrent | 4 / 2，非阻塞取槽 |
+| download.concurrent / download.non-preview-concurrent | 32 / 24，非阻塞取槽 |
+| download.per-actor-concurrent / download.per-actor-non-preview-concurrent | 8 / 4，由全局上限截断 |
 | storage.min-free-bytes | 1073741824，保守扣全部活跃声明bytes整笔预留 |
 | cleanup.interval / batch / orphan-grace | PT15M / 100 / PT24H，无UNUSED TTL |
 | http.json-max-bytes / uses.batch-max | 1572864 / 100，不是永久文件数限制 |

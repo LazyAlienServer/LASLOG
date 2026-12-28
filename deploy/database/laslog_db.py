@@ -64,6 +64,9 @@ SELECT coalesce(json_agg(json_build_array(installed_rank,version,description,typ
 CHECKPOINT = """
 SELECT coalesce((SELECT json_build_array(ledger_id,sequence) FROM laslog.{table} WHERE singleton),'null');
 """
+STORE_ID = """
+SELECT coalesce((SELECT to_json(store_id) FROM laslog.content_file_store WHERE singleton), 'null');
+"""
 LEDGER_SHAPE = """
 SELECT to_regclass('deletion_ledger.identity') IS NOT NULL AS identity_exists,
        to_regclass('deletion_ledger.server_roots') IS NOT NULL AS server_roots_exists,
@@ -124,11 +127,28 @@ def approved_files():
                 checksum = crc32(line.encode('utf-8'), checksum)
             signed_checksum = checksum - (1 << 32) if checksum >= (1 << 31) else checksum
             scripts[version] = [str(version), name.replace('_', ' '), 'SQL', Path(item.filename).name, signed_checksum]
-    require(set(scripts) == set(range(1, 89)) - {72} and
+    require(set(scripts) == set(range(1, 106)) - {72} and
             scripts[79][3] == 'V79__people_profile_identity.sql' and
             scripts[80][3] == 'V80__deferred_invitation_bundles.sql' and
-            scripts[88][3] == 'V88__activity_rank_snapshots.sql',
-            'Wrong core JAR migration inventory; expected official V1–V88, without V72.')
+            scripts[88][3] == 'V88__activity_rank_snapshots.sql' and
+            scripts[89][3] == 'V89__notification_delivery_retry.sql' and
+            scripts[90][3] == 'V90__live_activity_roles.sql' and
+            scripts[91][3] == 'V91__server_presentation.sql' and
+            scripts[92][3] == 'V92__project_business_state.sql' and
+            scripts[93][3] == 'V93__minecraft_profile_activity.sql' and
+            scripts[94][3] == 'V94__fixed_project_policy.sql' and
+            scripts[95][3] == 'V95__project_progress_and_tasks.sql' and
+            scripts[96][3] == 'V96__work_catalogue_tags.sql' and
+            scripts[97][3] == 'V97__project_activity_and_likes.sql' and
+            scripts[98][3] == 'V98__project_task_deadline_notices.sql' and
+            scripts[99][3] == 'V99__project_private_media.sql' and
+            scripts[100][3] == 'V100__announcement_search_summary.sql' and
+            scripts[101][3] == 'V101__content_resource_references.sql' and
+            scripts[102][3] == 'V102__project_completion_occurrences.sql' and
+            scripts[103][3] == 'V103__work_credit_identity.sql' and
+            scripts[104][3] == 'V104__project_post_image_order.sql' and
+            scripts[105][3] == 'V105__closed_manifest_purges.sql',
+            'Wrong core JAR migration inventory; expected V1–V105, without V72.')
     return dict(sorted(scripts.items()))
 
 

@@ -183,12 +183,12 @@ final class DeferredInvitationActivation {
                             null,
                             requestId,
                             time);
-            require(mapper.notify(event, principal, "INVITATION_BUNDLE_CONSENT_STALE", time));
+            require(mapper.publish(event, principal, "INVITATION_BUNDLE_CONSENT_STALE", time));
             tx.commitBefore(bundle.activateBefore());
             return;
         }
         if (scoped) terms.visitorGrants().apply(actor, principal, invitation.id(), requestId);
-        else terms.memberOwner().apply(actor, principal, invitation, consent, requestId);
+        else terms.memberOwner().apply(actor, principal, invitation.issue(), consent, requestId);
         Instant time = tx.now();
         UUID event =
                 tx.audit(
@@ -201,9 +201,11 @@ final class DeferredInvitationActivation {
                         null,
                         requestId,
                         time);
-        require(mapper.notify(event, principal, "INVITATION_BUNDLE_APPLIED", time));
+        require(mapper.publish(event, principal, "INVITATION_BUNDLE_APPLIED", time));
         if (!principal.equals(invitation.issuerId()))
-            require(mapper.notify(event, invitation.issuerId(), "INVITATION_BUNDLE_APPLIED", time));
+            require(
+                    mapper.publish(
+                            event, invitation.issuerId(), "INVITATION_BUNDLE_APPLIED", time));
         finish(bundle, "APPLIED", "APPLIED");
         if (scoped) terms.visitorGrants().recheck(invitation.id());
         else terms.memberOwner().recheck(invitation.id(), principal, consent);

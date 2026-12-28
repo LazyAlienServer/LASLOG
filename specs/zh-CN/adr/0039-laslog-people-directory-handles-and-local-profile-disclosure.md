@@ -55,6 +55,7 @@ status: accepted
 
 6. **认证与游戏边界**
    - 人员就绪不替代认证、资格屏障、删除证据或 Minecraft 安全检查。独立浏览器会话的授权边界见[会话契约](../web-security/independent-browser-session-contract.md)，不改变人员资料的本地披露规则。
+   - 社区资料可以附带[经净化的 Minecraft 与最近活跃摘要](../minecraft-gateway/activity-contract.md#本人展示偏好与社区资料)。保留正式成员门槛和既有 QQ 边界；不附带身份或服务器凭据。采用独立的默认展示偏好，不用默认账号决定准入、历史归属或个人累计统计。
 
 ## 被否决的替代方案
 

@@ -32,6 +32,15 @@ const valid = computed(() => {
   }
 })
 
+const impact = useOperationImpact(() => {
+  const row = checked.value
+  if (!row?.serverRevision || action.value !== 'REQUEST' || !actions.value.includes('REQUEST')) return null
+  return {
+    action: 'SERVER_DELETE', scopeId: row.serverId, targetId: row.serverId,
+    versions: [row.serverRevision, row.revision, row.requestId ?? ''], intent: reason.value,
+  }
+}, () => { confirmed.value = false })
+
 function apply(value: ServerDeletion) {
   checked.value = value
   history.value = null
@@ -96,6 +105,8 @@ async function submit() {
     !valid.value
   )
     return
+  if (action.value === 'REQUEST' && (!await impact.verify() || !confirmed.value)) return
+  if (!checked.value) return
   const current = generation
   busy.value = true
   error.value = ''
@@ -178,9 +189,18 @@ onBeforeUnmount(() => {
         <p v-if="action === 'UNHOLD'" role="note">解除暂缓后不重新等待30天；原截止已过时可能立即开始不可逆执行。</p>
         <label for="deletion-reason">删除治理理由（必填单行，最多512字符）</label>
         <input id="deletion-reason" v-model="reason" :disabled="busy" autocomplete="off" />
+        <OperationImpact
+          v-if="action === 'REQUEST'"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || !valid"
+          @inspect="impact.inspect"
+        />
         <label class="checkbox-label">
-          <input v-model="confirmed" type="checkbox" :disabled="busy || !valid" />确认对已检查的服务器和精确请求版本执行所选删除治理操作，理解暂缓不重置原截止。</label>
-        <button class="button secondary" :disabled="busy || !valid || !confirmed">明确提交删除治理操作</button>
+          <input v-model="confirmed" type="checkbox" :disabled="busy || !valid || (action === 'REQUEST' && (!impact.ready.value || impact.pending.value))" />确认对已检查的服务器和精确请求版本执行所选删除治理操作，理解暂缓不重置原截止。</label>
+        <button class="button secondary" :disabled="busy || !valid || !confirmed || impact.pending.value">明确提交删除治理操作</button>
       </form>
       <p>邮件渠道不可用（CHANNEL_UNAVAILABLE），没有发送或排队邮件；安全和生命周期通知不可静音。</p>
       <button class="button secondary" :disabled="busy" @click="loadHistory">明确读取删除治理历史</button>

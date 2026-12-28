@@ -10,19 +10,19 @@ import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.access.SsoStateUnavailableException;
+import org.las.log.identity.session.LoginFacts;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.BrowserGate;
 
 /** Selects login authority for an explicitly classified browser operation, not a domain permit. */
 public final class BrowserLoginAuthority {
-    private final EntryMapper entry;
+    private final BrowserGate entry;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final String issuer;
 
     public BrowserLoginAuthority(
-            EntryMapper entry,
+            BrowserGate entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             String issuer) {
@@ -33,28 +33,24 @@ public final class BrowserLoginAuthority {
     }
 
     public BrowserLoginAuthority(
-            EntryMapper entry, SessionTokenCustody sessions, SsoAccessObservationService access) {
+            BrowserGate entry, SessionTokenCustody sessions, SsoAccessObservationService access) {
         this(entry, sessions, access, null);
     }
 
-    public <T> T ordinary(EntryActor actor, BiFunction<SessionRow, Instant, T> work) {
+    public <T> T ordinary(EntryActor actor, BiFunction<LoginFacts, Instant, T> work) {
         if (actor.login().independentEpoch() == null) return qualified(actor, work);
         requireIssuer(actor);
         return sessions.withCurrentLogin(
                 actor.login(),
                 login -> {
                     requireActor(actor, login);
-                    return work.apply(
-                            login,
-                            login.idleExpiresAt().isBefore(login.absoluteExpiresAt())
-                                    ? login.idleExpiresAt()
-                                    : login.absoluteExpiresAt());
+                    return work.apply(login, login.expiresAt());
                 });
     }
 
     @FunctionalInterface
     public interface Reviewable<T> {
-        T run(SessionRow login, Instant deadline, boolean qualified);
+        T run(LoginFacts login, Instant deadline, boolean qualified);
     }
 
     /** Start ordinary; any branch needing inherited review exits before disclosure/effects. */
@@ -88,7 +84,7 @@ public final class BrowserLoginAuthority {
         return qualified(actor, (login, deadline) -> work.get());
     }
 
-    public <T> T qualified(EntryActor actor, BiFunction<SessionRow, Instant, T> work) {
+    public <T> T qualified(EntryActor actor, BiFunction<LoginFacts, Instant, T> work) {
         requireIssuer(actor);
         var observed = access.current(actor.subject());
         if (!actor.issuer().equals(observed.issuer())
@@ -114,7 +110,7 @@ public final class BrowserLoginAuthority {
     public <T> T qualifiedWith(
             EntryActor actor,
             SsoAccessObservation subject,
-            BiFunction<SessionRow, List<SsoAccessObservation>, T> work) {
+            BiFunction<LoginFacts, List<SsoAccessObservation>, T> work) {
         var observed = access.current(actor.subject());
         requireIssuer(actor);
         if (!actor.issuer().equals(observed.issuer())) throw new SsoStateUnavailableException();
@@ -132,7 +128,7 @@ public final class BrowserLoginAuthority {
                                 }));
     }
 
-    private void pin(EntryActor actor, SessionRow login, SsoAccessObservation observed) {
+    private void pin(EntryActor actor, LoginFacts login, SsoAccessObservation observed) {
         requireActor(actor, login);
         if (entry.pinLoginEpoch(
                         login.loginId(), login.processGeneration(), observed.state().stateEpoch())
@@ -144,7 +140,7 @@ public final class BrowserLoginAuthority {
             throw new SsoStateUnavailableException();
     }
 
-    private static void requireActor(EntryActor actor, SessionRow login) {
+    private static void requireActor(EntryActor actor, LoginFacts login) {
         if (!actor.issuer().equals(login.issuer()) || !actor.subject().equals(login.subject()))
             throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
     }

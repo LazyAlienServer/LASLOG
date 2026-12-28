@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectRosterMapper">
+    <sql id="eligibleProfiles">
+        JOIN laslog.platform_principals p USING (principal_id)
+        JOIN laslog.platform_profiles f USING (principal_id)
+    </sql>
+    <select id="page" resultType="org.las.log.project.ProjectRosterMapper$Row" useCache="false">
+        WITH eligible AS MATERIALIZED (
+            SELECT m.principal_id, f.display_name, h.canonical_handle AS handle, m.joined_at,
+                   CASE WHEN o.principal_id IS NOT NULL THEN 0 WHEN a.assignment_id IS NOT NULL THEN 1 ELSE 2 END AS rank,
+                   CASE WHEN o.principal_id IS NULL THEN a.expires_at END AS expires_at
+            FROM laslog.project_memberships m <include refid="eligibleProfiles"/>
+            JOIN laslog.profile_handle_claims h ON h.principal_id=m.principal_id AND h.issuer=p.issuer AND h.is_current
+            LEFT JOIN laslog.project_owners o ON o.project_id=m.project_id AND o.principal_id=m.principal_id
+            LEFT JOIN laslog.project_administrator_assignments a ON a.project_id=m.project_id AND a.principal_id=m.principal_id
+                AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+            WHERE m.project_id=#{project} AND m.ended_at IS NULL
+              AND <include refid="org.las.log.project.ProjectTaskMapper.eligibleParticipant"/>
+        ), picked AS (
+            SELECT * FROM eligible
+            WHERE true
+            <if test="role != null">AND rank=#{role}</if>
+            <if test="search.prefix != null">
+                AND (handle LIKE #{search.prefix} ESCAPE '!'
+                     <if test="!search.handleOnly">OR lower(display_name) LIKE #{search.prefix} ESCAPE '!'</if>)
+            </if>
+            <if test="lastId != null">AND (rank,principal_id)&gt;(#{lastRank},#{lastId})</if>
+            ORDER BY rank,principal_id LIMIT #{limit}
+        )
+        SELECT b.principal_id,b.rank,b.display_name,b.handle,
+               avatar.principal_id IS NOT NULL AS avatar,b.joined_at,c.owners,c.administrators,c.members,c.term_deadline
+        FROM (SELECT count(*) FILTER (WHERE rank=0) AS owners, count(*) FILTER (WHERE rank=1) AS administrators,
+                     count(*) FILTER (WHERE rank=2) AS members, min(expires_at) AS term_deadline FROM eligible) c
+        LEFT JOIN picked b ON true
+        LEFT JOIN laslog.profile_avatars avatar ON avatar.principal_id=b.principal_id
+        ORDER BY b.rank,b.principal_id
+    </select>
+    <select id="taskCounts" resultType="org.las.log.project.ProjectRosterMapper$TaskCounts" useCache="false">
+        WITH selected AS (
+            SELECT m.principal_id,m.membership_id FROM laslog.project_memberships m
+            WHERE m.project_id=#{project} AND m.ended_at IS NULL AND m.principal_id IN
+                <foreach collection="participants" item="p" open="(" separator="," close=")">#{p}</foreach>
+        ), assigned AS (
+            SELECT s.principal_id,count(*) AS count FROM selected s
+            JOIN laslog.project_task_assignments a ON a.project_id=#{project} AND a.membership_id=s.membership_id
+            JOIN laslog.project_tasks t USING (project_id,task_id)
+            WHERE t.state IN ('TODO','IN_PROGRESS','BLOCKED') GROUP BY s.principal_id
+        ), completed AS (
+            SELECT t.completed_by,count(*) AS count FROM laslog.project_tasks t
+            JOIN selected s ON s.principal_id=t.completed_by
+            WHERE t.project_id=#{project} AND t.state='COMPLETED' GROUP BY t.completed_by
+        )
+        SELECT s.principal_id,COALESCE(a.count,0) AS assigned,COALESCE(c.count,0) AS completed
+        FROM selected s LEFT JOIN assigned a USING (principal_id) LEFT JOIN completed c ON c.completed_by=s.principal_id
+    </select>
+    <select id="activeCount" resultType="long" useCache="false">
+        SELECT count(*) FROM laslog.project_memberships m <include refid="eligibleProfiles"/>
+        WHERE m.project_id=#{project} AND m.ended_at IS NULL
+          AND <include refid="org.las.log.project.ProjectTaskMapper.eligibleParticipant"/>
+    </select>
+    <select id="inviteeLabels" resultType="org.las.log.project.ProjectRosterMapper$InviteeLabel" useCache="false">
+        WITH principals AS (
+            (SELECT 'OWNER' AS kind,o.principal_id FROM laslog.project_owners o
+             JOIN laslog.project_memberships m USING (project_id,principal_id) <include refid="eligibleProfiles"/>
+             WHERE o.project_id=#{project} AND m.ended_at IS NULL
+               AND <include refid="org.las.log.project.ProjectTaskMapper.eligibleParticipant"/>
+             ORDER BY o.principal_id LIMIT 6)
+            UNION ALL SELECT 'INVITER',#{inviter}
+        )
+        SELECT b.kind,f.display_name,h.canonical_handle AS handle
+        FROM principals b <include refid="eligibleProfiles"/>
+        JOIN laslog.profile_handle_claims h ON h.principal_id=b.principal_id AND h.issuer=p.issuer AND h.is_current
+        WHERE <include refid="org.las.log.project.ProjectTaskMapper.eligibleParticipant"/>
+        ORDER BY b.kind,b.principal_id
+    </select>
+</mapper>

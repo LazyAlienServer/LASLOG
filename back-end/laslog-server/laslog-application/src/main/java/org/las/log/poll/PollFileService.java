@@ -1,37 +1,45 @@
 package org.las.log.poll;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.util.*;
-import org.las.log.announcement.AnnouncementFileType;
 import org.las.log.api.*;
+import org.las.log.api.text.ContentFileName;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinAttachmentType;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.work.*;
 
 public final class PollFileService {
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final PollAuthority authority;
     private final PollMapper polls;
     private final PollFileMapper files;
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
-    private final AnnouncementFileType types;
-    private final WorkText names;
-    private final PollService commands;
-    private final WorkCommands failures;
+    private final BulletinAttachmentType types;
+    private final PollService representations;
+    private final PollOperations operations;
+    private final ContentCommandAudit failures;
 
     public PollFileService(
-            WorkAccess access,
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
             PollFileMapper files,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            AnnouncementFileType types,
-            WorkText names,
-            PollService commands,
-            WorkCommands failures) {
+            BulletinAttachmentType types,
+            PollService representations,
+            PollOperations operations,
+            ContentCommandAudit failures) {
         this.access = access;
         this.authority = authority;
         this.polls = polls;
@@ -39,12 +47,12 @@ public final class PollFileService {
         this.store = store;
         this.coordinator = coordinator;
         this.types = types;
-        this.names = names;
-        this.commands = commands;
+        this.representations = representations;
+        this.operations = operations;
         this.failures = failures;
     }
 
-    public PollService.Receipt upload(
+    public PollOperations.Receipt upload(
             EntryActor actor,
             UUID id,
             String name,
@@ -56,7 +64,7 @@ public final class PollFileService {
         return upload(actor, id, name, media, size, source, key, request, null);
     }
 
-    public PollService.Receipt upload(
+    public PollOperations.Receipt upload(
             EntryActor actor,
             UUID id,
             String name,
@@ -73,7 +81,7 @@ public final class PollFileService {
                 request,
                 () -> {
                     validKey(key);
-                    String filename = names.fileName(name);
+                    String filename = ContentFileName.require(name);
                     if (size < 1 || size > 20_000_000)
                         throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
                     String fingerprint =
@@ -84,7 +92,7 @@ public final class PollFileService {
                                     List.of(),
                                     c -> {
                                         draft(c, id, intervention);
-                                        return commands.replay(c, key, fingerprint);
+                                        return operations.replay(c, key, fingerprint);
                                     });
                     if (prior != null) return prior;
                     UUID principal =
@@ -106,38 +114,53 @@ public final class PollFileService {
                         }
                         String actual;
                         try (var lease = store.pinRead(file, size, received.sha256())) {
-                            actual = types.validate(filename, media, lease);
+                            actual = types.validate(filename, media, lease::open);
                         }
-                        return access.withCaller(
-                                actor,
-                                List.of(),
-                                c -> {
-                                    var owner = draft(c, id, intervention);
-                                    var replay = commands.replay(c, key, fingerprint);
-                                    if (replay != null) return replay;
-                                    capacity(id, size);
-                                    var descriptor =
-                                            new PollFileMapper.File(
-                                                    file,
-                                                    id,
-                                                    filename,
-                                                    actual,
-                                                    size,
-                                                    received.sha256(),
-                                                    store.storeId());
-                                    required(files.blob(descriptor, commands.now()));
-                                    required(files.insert(descriptor));
-                                    var receipt =
-                                            commands.record(
-                                                    c, owner, "POLL_FILE_UPLOADED", null, request);
-                                    commands.interventionNotice(c, owner, receipt, intervention);
-                                    return commands.saved(c, receipt, key, fingerprint);
-                                });
+                        var result =
+                                access.withCaller(
+                                        actor,
+                                        List.of(),
+                                        c -> {
+                                            var owner = draft(c, id, intervention);
+                                            var replay = operations.replay(c, key, fingerprint);
+                                            if (replay != null)
+                                                return new UploadResult(replay, false);
+                                            capacity(id, size);
+                                            var descriptor =
+                                                    new PollFileMapper.File(
+                                                            file,
+                                                            id,
+                                                            filename,
+                                                            actual,
+                                                            size,
+                                                            received.sha256(),
+                                                            store.storeId());
+                                            required(files.blob(descriptor, operations.now()));
+                                            required(files.insert(descriptor));
+                                            var receipt =
+                                                    operations.record(
+                                                            c,
+                                                            owner,
+                                                            "POLL_FILE_UPLOADED",
+                                                            null,
+                                                            request);
+                                            operations.interventionNotice(
+                                                    c, owner, receipt, intervention);
+                                            return new UploadResult(
+                                                    operations.saved(c, receipt, key, fingerprint),
+                                                    true);
+                                        });
+                        permit.completed();
+                        if (result.created())
+                            store.queueVariants(file, size, received.sha256(), actual);
+                        return result.receipt();
                     } catch (IOException failure) {
                         throw new ApiException(ApiErrorCode.FILE_TRANSFER_FAILED);
                     }
                 });
     }
+
+    private record UploadResult(PollOperations.Receipt receipt, boolean created) {}
 
     public List<PollFileMapper.File> list(EntryActor actor, UUID id) {
         return access.withCaller(
@@ -149,8 +172,12 @@ public final class PollFileService {
                 });
     }
 
-    public WorkFileService.OpenedFile open(
-            EntryActor actor, UUID id, UUID file, WorkFileReadScope scope) {
+    public OpenedContentFile open(
+            EntryActor actor,
+            UUID id,
+            UUID file,
+            ContentFileStore.Variant variant,
+            ContentFileReadScope scope) {
         var selected =
                 access.withCaller(
                         actor,
@@ -166,30 +193,35 @@ public final class PollFileService {
                                                             new ApiException(
                                                                     ApiErrorCode
                                                                             .RESOURCE_NOT_FOUND));
-                            scope.acquire();
                             scope.adopt(
-                                    store.pinRead(file, descriptor.size(), descriptor.sha256()),
+                                    c.caller().id(),
+                                    store.selectRead(
+                                            file,
+                                            descriptor.size(),
+                                            descriptor.sha256(),
+                                            descriptor.mediaType(),
+                                            variant),
                                     c.proof(),
                                     c.deadline());
                             return descriptor;
                         });
         try {
             scope.preflight();
-            return new WorkFileService.OpenedFile(
-                    new PinnedWorkFileResource(
-                            scope, file, selected.displayName(), selected.size()),
+            if (variant != null && !scope.derived()) {
+                scope.requireRaster(selected.mediaType());
+                store.queueVariants(file, selected.size(), selected.sha256(), selected.mediaType());
+            }
+            return scope.response(
                     selected.displayName(),
-                    selected.size(),
-                    selected.sha256(),
                     selected.mediaType(),
-                    WorkFileService.ReadMode.ATTACHMENT);
+                    variant == null ? ReadMode.ATTACHMENT : ReadMode.INLINE);
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }
     }
 
     private PollMapper.Row draft(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             UUID id,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {
         var row = authority.manage(c.caller(), id, intervention);
@@ -206,7 +238,7 @@ public final class PollFileService {
             throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
     }
 
-    public PollService.Receipt delete(
+    public PollOperations.Receipt delete(
             EntryActor actor,
             UUID id,
             UUID file,
@@ -229,10 +261,10 @@ public final class PollFileService {
                             c -> {
                                 String fingerprint =
                                         hash("FILE_DELETE", id, file, version, match, intervention);
-                                var replay = commands.replay(c, key, fingerprint);
+                                var replay = operations.replay(c, key, fingerprint);
                                 if (replay != null) return replay;
                                 var owner = draft(c, id, intervention);
-                                commands.requireMatch(owner, match);
+                                representations.requireMatch(owner, match);
                                 if (owner.version() != version)
                                     throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                                 var descriptor =
@@ -244,14 +276,14 @@ public final class PollFileService {
                                                                 new ApiException(
                                                                         ApiErrorCode
                                                                                 .RESOURCE_NOT_FOUND));
-                                required(files.intent(descriptor, commands.now()));
+                                required(files.intent(descriptor, operations.now()));
                                 required(files.delete(id, file));
                                 required(files.erase(file));
                                 var receipt =
-                                        commands.record(
+                                        operations.record(
                                                 c, owner, "POLL_FILE_DELETED", null, request);
-                                commands.interventionNotice(c, owner, receipt, intervention);
-                                return commands.saved(c, receipt, key, fingerprint);
+                                operations.interventionNotice(c, owner, receipt, intervention);
+                                return operations.saved(c, receipt, key, fingerprint);
                             });
                 });
     }

@@ -1,6 +1,7 @@
 # LASLOG 文档
 
-**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**从 [RC4 安装与升级说明](releases/0.1.0-rc.4.md)开始。旧版请使用 [RC1](releases/0.1.0-rc.1.md)、[RC2](releases/0.1.0-rc.2.md) 或 [RC3](releases/0.1.0-rc.3.md) 对应的发行包与手册。[English references](#english-references)
+- **最新已发布：**使用 [0.1.0-rc.4 同版安装与升级说明](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md)。更早版本使用对应发行包的随包手册：[0.1.0-rc.1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1)、[0.1.0-rc.2](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.2)、[0.1.0-rc.3](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.3)。
+- **当前候选（未发布）：**[0.2.0-rc.1 建站与升级](releases/0.2.0-rc.1.md) · [社区工作台与内容](zh-CN/community-workspace.md) · [中文使用指南](zh-CN/README.md) · [English references](#english-references)
 
 ## 登录后仍然不能操作？
 
@@ -18,8 +19,15 @@
 
 ## English references
 
-- The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
-- [RC4](releases/0.1.0-rc.4.md) automatically maintains avatar thumbnails. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). RC3 managed sites can stage an upgrade; RC2 and RC1 use their original installers.
+- **Current source:** [Community workspace and content](community-workspace.md) · [工作台与社区内容入口](zh-CN/community-workspace.md). These pages describe the development source, not the contents of a published package or the settings of a deployed site.
+- **Inbox:** [Notification filters and reads](zh-CN/account/profile-and-notifications.md). Opening a notice marks only that notice without blocking navigation. Confirming **Mark all as read** covers the whole current inbox, not just the filtered page. Later deliveries stay unread; neither action accepts invitations, acknowledges announcements, or votes.
+
+- **Latest published:** use the [version-pinned 0.1.0-rc.4 installation guide](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md) and the matching bundle. Earlier releases use their own guides, not the current candidate's installer.
+- **Unreleased candidate:** [0.2.0-rc.1 changes, installation and staged upgrade](releases/0.2.0-rc.1.md#english). Use the application JAR and static site from the same verified ZIP. LAS SSO `0.1.0-rc.3` and optional LASVCPlugin `1.1.0-rc.2` stock are unchanged.
 - [Monitoring and host time](operations/monitoring.md) · [Browser session contract](../specs/browser-session.md) · [Minecraft activity](../specs/activity-contract.md)
+- **Read-only community migration preflights (isolated copy):** [Project governance](operations/project-governance-impact.md) · [Work credits](operations/work-credit-impact.md)
 - Signing in does not grant membership. Redeem the invitation at `/onboarding`, set your handle at `/me/profile` and return to the receipt. Members must provide a QQ number; visitors need not. The directory never lists QQ numbers. A receipt does not prove current game access.
 - [Development and checks (Chinese)](zh-CN/development/README.md) · [HTTP contracts](../specs/zh-CN/api/README.md) · [Browser OpenAPI with examples](../specs/api/openapi.json) · [All declared routes](../specs/api/controller-routes.json). `v1` identifies the API, not a package version or database migration. The index includes machine and internal routes; their presence does not enable them.
+- **Browser API type check:** In `front-end/`, install dependencies with `yarn install --immutable --mode=skip-build`. From the repository root run `npm --prefix tools/api-contract ci --ignore-scripts` and `npm --prefix tools/api-contract run check`. The check resolves frontend dependencies such as `markdown-it`; it does not build Nuxt.
+- **Community browser verification:** Generate the static site with the pinned Node, install Chromium, and reserve loopback port `18214`. With Java 21, Docker and the reviewed SDK, run `:integration-tests:verifyHumanBrowserFlow` using `-PlaslogBrowserNode=<node>` and `-PlasSsoArtifactRepository=<SDK Maven repository>`. `COMMUNITY` is the default. An explicitly requested historical mode fails if its own worker is missing; it is never substituted. Relevant PRs and candidates require a passing, executed COMMUNITY test against the same generated site. It uses fixture sessions with the real BFF and PostgreSQL, not live SSO.
+- **Candidate verification:** The [candidate workflow](../.github/workflows/candidate.yml) gates V105 against the real core JAR, executable JAR, distribution ZIP and saved runtime image before scanning and upload. It compares the executable from the reloaded image without starting the application. For local checks use `python -B tools/ci/verify_project_upgrade_inventory.py <core-jar> --application <application-jar>`; pass `--distribution-zip` and `--runtime-tar` to check the actual archives. Checks with only local JARs are archive probes, not candidate, database-recovery or deployment evidence.

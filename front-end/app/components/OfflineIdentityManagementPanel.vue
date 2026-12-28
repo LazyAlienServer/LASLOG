@@ -6,7 +6,6 @@ import {
   releaseOfflineIdentity,
 } from '~/utils/offline-identity-release'
 import type { OfflineIdentity, OfflineReleased, OfflineReleaseStatus } from '~/utils/offline-identity-release'
-import { securityLocalTime } from '~/utils/browser-sessions'
 
 const props = defineProps<{ identityUuid: string }>()
 const emit = defineEmits<{ invalidateSibling: []; recheckCurrent: [message: string] }>()
@@ -208,7 +207,7 @@ onBeforeUnmount(() => {
       <strong>存档交接风险：</strong>其他用户用新挑战重新绑定后，可能获得此UUID原有背包、末影箱、进度及角色数据。LASLOG不会自动清空、隔离或迁移存档，也不额外封存角色；不转移LASLOG账号、角色、白名单或按账号封禁。需要清档须另走服务器管理流程。</div>
     <form v-if="detail && !original" class="entry-confirm" @submit.prevent="release()">
       <p class="mono-value">已读linkRef {{ detail.linkRef }} · 管理版本 {{ detail.revision }} · {{ detail.state }}</p>
-      <p>绑定时间 {{ securityLocalTime(detail.linkedAt) }} · UTC {{ detail.linkedAt }}</p>
+      <p>绑定时间 <ProtectedLocalTime :instant="detail.linkedAt" /> · UTC {{ detail.linkedAt }}</p>
       <label class="checkbox-label">
         <input v-model="acknowledged" type="checkbox" :disabled="busy" />我理解其他人重新认领可能取得该角色原有游戏存档，并明确接受此后果。</label>
       <label class="checkbox-label">

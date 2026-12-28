@@ -4,13 +4,13 @@ import { ApiFailure } from '~/utils/api'
 import { fetchActivityLeaderboard, playtimeRanges } from '~/utils/minecraft-activity'
 import type { PlaytimeRange } from '~/utils/minecraft-activity'
 
-const props = defineProps<{ member: boolean, scopes: readonly { value: string, label: string }[] }>()
+const props = defineProps<{ member: boolean, scopes: readonly { value: string, label: string }[], fixedScope?: boolean }>()
 const preferredScope = ref('all')
 const activeScope = computed({
   get: () => props.scopes.find(option => option.value === preferredScope.value)?.value ?? props.scopes[0]?.value,
   set: (value) => { if (value !== undefined) preferredScope.value = value },
 })
-const range = ref<PlaytimeRange>('30d')
+const range = ref<PlaytimeRange>('all')
 const year = ref(businessYear())
 const cursor = ref<string | null>(null)
 const page = ref(1)
@@ -49,7 +49,7 @@ function firstPage() {
     <p v-if="!member" class="state-message">带显示名的排行仅向有权限的平台成员开放。</p>
     <template v-else>
       <div v-if="scopes.length" class="activity-controls">
-        <label>
+        <label v-if="!fixedScope">
           <span>排行统计范围</span>
           <select v-model="activeScope">
             <option v-for="option in scopes" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -78,7 +78,7 @@ function firstPage() {
           </thead>
           <tbody>
             <tr v-for="(item, index) in ranking.data.items" :key="index">
-              <td>{{ activityNumber(item.rank) }}</td>
+              <td :class="{ gold: item.rank === 1, silver: item.rank === 2, bronze: item.rank === 3 }">{{ activityNumber(item.rank) }}</td>
               <td>{{ item.displayName ?? '匿名玩家' }}</td>
               <td>{{ activityDuration(item.seconds) }}</td>
             </tr>
@@ -110,6 +110,16 @@ function firstPage() {
 .ranking-table td {
   overflow-wrap: anywhere;
 }
+
+.ranking-table td.gold,
+.ranking-table td.silver,
+.ranking-table td.bronze {
+  font-weight: 700;
+}
+
+.ranking-table td.gold { color: var(--color-warning); }
+.ranking-table td.silver { color: var(--color-muted); }
+.ranking-table td.bronze { color: light-dark(#904628, #f0b69c); }
 
 .ranking-table td:first-child,
 .ranking-table td:last-child {

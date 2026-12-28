@@ -2,20 +2,31 @@ package org.las.log.platform.visitor;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.las.log.api.*;
+import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
 import org.las.log.platform.visitor.VisitorCapability.ScopeType;
 import org.las.log.platform.visitor.infrastructure.VisitorMapper;
 import org.las.log.platform.visitor.infrastructure.VisitorMapper.Row;
+import org.las.log.platform.visitor.infrastructure.VisitorMapper.ScopeKey;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -40,6 +51,7 @@ public final class VisitorAssignmentService {
             Instant supportUntil) {}
 
     private final VisitorMapper mapper;
+    private final GameExecutionQuery executions;
     private final EntryMapper entry;
     private final GovernanceMapper governance;
     private final VisitorResourceRegistry resources;
@@ -53,6 +65,7 @@ public final class VisitorAssignmentService {
 
     public VisitorAssignmentService(
             VisitorMapper mapper,
+            GameExecutionQuery executions,
             EntryMapper entry,
             GovernanceMapper governance,
             VisitorResourceRegistry resources,
@@ -63,6 +76,7 @@ public final class VisitorAssignmentService {
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.entry = entry;
         this.governance = governance;
         this.resources = resources;
@@ -110,6 +124,21 @@ public final class VisitorAssignmentService {
                             target.subject(),
                             Long.toString(governance.lockGate().revision()),
                             views(bounded(principal)));
+                });
+    }
+
+    <T> T readAssignmentHistory(
+            EntryActor actor, java.util.function.BiFunction<UUID, Instant, T> work) {
+        return browser(
+                actor,
+                List.of(),
+                true,
+                false,
+                () -> {
+                    UUID caller = principal(actor).id();
+                    if (entry.profileSuppressed(caller))
+                        throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+                    return work.apply(caller, now());
                 });
     }
 
@@ -347,6 +376,67 @@ public final class VisitorAssignmentService {
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
 
+    public OperationImpact revokeImpact(EntryActor actor, UUID id) {
+        return browser(
+                actor,
+                List.of(),
+                true,
+                false,
+                () -> {
+                    var row = id == null ? null : mapper.find(id);
+                    if (row == null || entry.profileSuppressed(row.principalId()))
+                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    targetProfile(row.principalId(), false);
+                    var at = now();
+                    if (!current(row, at)) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    var capability = VisitorCapability.from(row.capability());
+                    var scope = resources.scope(capability, row.scopeId());
+                    int others = 0;
+                    Instant next = row.expiresAt();
+                    for (var alternative : bounded(row.principalId())) {
+                        if (alternative.id().equals(id)
+                                || !alternative.capability().equals(row.capability())
+                                || !alternative.scopeId().equals(row.scopeId())
+                                || !current(alternative, at)) continue;
+                        others++;
+                        var expiry = alternative.expiresAt();
+                        if (expiry != null && (next == null || expiry.isBefore(next)))
+                            next = expiry;
+                    }
+                    var effects = new ArrayList<OperationImpact.Effect>();
+                    effects.add(OperationImpact.change("REVOKE_EXACT_VISITOR_ASSIGNMENT"));
+                    effects.add(OperationImpact.preserved("OTHER_VISITOR_SUPPORT", others));
+                    effects.add(OperationImpact.preserved("VISITOR_RETAINS_INDEPENDENT_RIGHTS"));
+                    if (others == 0) {
+                        switch (capability) {
+                            case SERVER_ACCESS_QUALIFY -> {
+                                effects.add(OperationImpact.change("LAST_SERVER_VISITOR_SOURCE"));
+                                effects.add(
+                                        OperationImpact.unknown("VISITOR_DEPENDENT_SERVER_TOTALS"));
+                            }
+                            case PROJECT_CONTENT_READ -> {
+                                effects.add(OperationImpact.change("LAST_PROJECT_VISITOR_SOURCE"));
+                                effects.add(
+                                        OperationImpact.unknown(
+                                                "VISITOR_DEPENDENT_PROJECT_TOTALS"));
+                            }
+                            default -> effects.add(OperationImpact.change("LAST_VISITOR_SOURCE"));
+                        }
+                    }
+                    return new OperationImpact(
+                                    "VISITOR_REVOKE",
+                                    row.scopeId(),
+                                    id,
+                                    List.of(
+                                            Long.toString(governance.lockGate().revision()),
+                                            Long.toString(row.revision()),
+                                            scope.revision()),
+                                    OperationImpact.deadline(at, next),
+                                    List.copyOf(effects))
+                            .current(now());
+                });
+    }
+
     public VisitorAssignment revoke(
             EntryActor actor,
             UUID id,
@@ -410,22 +500,19 @@ public final class VisitorAssignmentService {
                 });
     }
 
+    private GameExecutionQuery.Counts executionCounts(Row row) {
+        return row.scopeType().equals("SERVER")
+                ? executions.forPrincipalOnServer(row.principalId(), row.scopeId())
+                : executions.forPrincipal(row.principalId());
+    }
+
     private GameExecutionStatus.Outcome<VisitorAssignment> ended(Row row) {
         return new GameExecutionStatus.Outcome<>(
-                view(row),
-                GameExecutionStatus.forMutation(
-                        mapper.gameExecutionCounts(
-                                row.scopeType().equals("SERVER") ? "PRINCIPAL_TARGET" : "PRINCIPAL",
-                                row.principalId(),
-                                row.scopeId())));
+                view(row), GameExecutionStatus.forMutation(executionCounts(row)));
     }
 
     private GameExecutionStatus execution(Row row) {
-        return GameExecutionStatus.from(
-                mapper.gameExecutionCounts(
-                        row.scopeType().equals("SERVER") ? "PRINCIPAL_TARGET" : "PRINCIPAL",
-                        row.principalId(),
-                        row.scopeId()));
+        return GameExecutionStatus.from(executionCounts(row));
     }
 
     public GameExecutionStatus executionStatus(EntryActor actor, UUID id, boolean own) {
@@ -558,10 +645,16 @@ public final class VisitorAssignmentService {
 
     private boolean eligible(
             UUID principal, VisitorResourceOwner.Resource resource, VisitorCapability capability) {
+        return supports(resource, capability)
+                && mapper.scope(principal, capability.key(), resource.scope().id()).stream()
+                        .anyMatch(this::current);
+    }
+
+    private static boolean supports(
+            VisitorResourceOwner.Resource resource, VisitorCapability capability) {
         return resource.usable()
                 && (capability == VisitorCapability.SERVER_ACCESS_QUALIFY
-                        || resource.visitorAdmitted())
-                && !effective(principal, capability, resource.scope().id()).isEmpty();
+                        || resource.visitorAdmitted());
     }
 
     /**
@@ -570,50 +663,217 @@ public final class VisitorAssignmentService {
      */
     public AuthorityProof authorityProof(
             UUID principal, ScopeType type, UUID resourceId, String key) {
-        if (!org.springframework.transaction.support.TransactionSynchronizationManager
-                .isActualTransactionActive())
-            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        requireProofTransaction();
         var capability = VisitorCapability.from(key);
-        var resource = resources.resource(type, resourceId, capability);
+        return authorityProof(
+                resources.read(),
+                type,
+                resourceId,
+                capability,
+                scope -> mapper.scope(principal, scope.capability(), scope.scopeId()));
+    }
+
+    private AuthorityProof authorityProof(
+            VisitorResourceRegistry.Read owner,
+            ScopeType type,
+            UUID resourceId,
+            VisitorCapability capability,
+            Function<ScopeKey, List<Row>> grants) {
+        var resource = owner.resource(type, resourceId, capability);
         var readable =
                 capability == VisitorCapability.POLL_VOTE
-                        ? resources.resource(type, resourceId, VisitorCapability.POLL_READ)
+                        ? owner.resource(type, resourceId, VisitorCapability.POLL_READ)
                         : null;
-        boolean candidate =
-                eligible(principal, resource, capability)
-                        && (readable == null
-                                || eligible(principal, readable, VisitorCapability.POLL_READ));
-        Instant until =
-                candidate
-                        ? unionUntil(effective(principal, capability, resource.scope().id()))
-                        : null;
-        if (candidate && readable != null) {
-            Instant readUntil =
-                    unionUntil(
-                            effective(
-                                    principal, VisitorCapability.POLL_READ, readable.scope().id()));
+        return combineProof(resource, capability, readable, grants);
+    }
+
+    private AuthorityProof combineProof(
+            VisitorResourceOwner.Resource resource,
+            VisitorCapability capability,
+            VisitorResourceOwner.Resource readable,
+            Function<ScopeKey, List<Row>> grants) {
+        var grant = grantWindow(resource, capability, grants);
+        if (!grant.present()) return new AuthorityProof(false, resource, readable, null);
+        Instant until = grant.until();
+        if (readable != null) {
+            var read = grantWindow(readable, VisitorCapability.POLL_READ, grants);
+            if (!read.present()) return new AuthorityProof(false, resource, readable, null);
+            var readUntil = read.until();
             if (until == null || (readUntil != null && readUntil.isBefore(until)))
                 until = readUntil;
         }
-        return new AuthorityProof(candidate, resource, readable, until);
+        return new AuthorityProof(true, resource, readable, until);
     }
 
     public void recheckAuthorityProof(
             UUID principal, ScopeType type, UUID id, String key, AuthorityProof original) {
-        var current = authorityProof(principal, type, id, key);
+        requireSameProof(original, authorityProof(principal, type, id, key));
+    }
+
+    private static void requireSameProof(AuthorityProof original, AuthorityProof current) {
         if (!current.candidate()
                 || !current.resource().equals(original.resource())
                 || !Objects.equals(current.readable(), original.readable()))
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
-    private static Instant unionUntil(List<VisitorAssignment> assignments) {
-        return assignments.stream().anyMatch(a -> a.expiresAt() == null)
-                ? null
-                : assignments.stream()
-                        .map(VisitorAssignment::expiresAt)
-                        .max(Instant::compareTo)
-                        .orElse(null);
+    public record PollScope(UUID id, UUID project, UUID server) {}
+
+    /** A pending-decision scan prefetches grants, but resolves only the polls it visits. */
+    public PollRead pollRead(UUID principal, List<PollScope> candidates) {
+        requireProofTransaction();
+        if (candidates.isEmpty() || candidates.size() > VisibleWindow.SCAN_LIMIT) invalid();
+        return new PollRead(principal, candidates);
+    }
+
+    public final class PollRead implements AutoCloseable {
+        private final UUID principal;
+        private final Set<UUID> ids = new java.util.HashSet<>();
+        private final GrantBatch initial;
+        private VisitorResourceRegistry.Read owner;
+        private VisitorResourceRegistry.Read finalOwner;
+        private boolean open = true;
+
+        private PollRead(UUID principal, List<PollScope> candidates) {
+            this.principal = principal;
+            var keys = new LinkedHashSet<ScopeKey>();
+            for (var poll : candidates) {
+                ids.add(poll.id());
+                keys.add(new ScopeKey(VisitorCapability.POLL_READ.key(), poll.id()));
+                keys.add(new ScopeKey(VisitorCapability.POLL_VOTE.key(), poll.id()));
+                if (poll.project() != null)
+                    keys.add(
+                            new ScopeKey(
+                                    VisitorCapability.PROJECT_CONTENT_READ.key(), poll.project()));
+                if (poll.server() != null)
+                    keys.add(
+                            new ScopeKey(
+                                    VisitorCapability.SERVER_CONTENT_READ.key(), poll.server()));
+            }
+            initial = new GrantBatch(principal, keys);
+        }
+
+        public AuthorityProof prove(UUID id, VisitorCapability capability) {
+            requirePoll(id, capability);
+            if (owner == null) owner = resources.read();
+            return authorityProof(owner, ScopeType.POLL, id, capability, initial::rows);
+        }
+
+        public void recheck(UUID id, VisitorCapability capability, AuthorityProof original) {
+            requirePoll(id, capability);
+            if (finalOwner == null) finalOwner = resources.read();
+            requireSameProof(
+                    original,
+                    authorityProof(
+                            finalOwner,
+                            ScopeType.POLL,
+                            id,
+                            capability,
+                            scope -> mapper.scope(principal, scope.capability(), scope.scopeId())));
+        }
+
+        private void requirePoll(UUID id, VisitorCapability capability) {
+            requireProofTransaction();
+            if (!open
+                    || !ids.contains(id)
+                    || (capability != VisitorCapability.POLL_READ
+                            && capability != VisitorCapability.POLL_VOTE
+                            && capability != VisitorCapability.PROJECT_CONTENT_READ
+                            && capability != VisitorCapability.SERVER_CONTENT_READ)) invalid();
+        }
+
+        @Override
+        public void close() {
+            open = false;
+        }
+    }
+
+    /**
+     * Exact server qualifications after the participation owner has pinned directory candidates.
+     */
+    public <T> T withServerQualifications(
+            UUID principal, List<UUID> ids, Function<Set<UUID>, T> query) {
+        requireProofTransaction();
+        if (ids.size() > 100) invalid();
+        if (ids.isEmpty()) return query.apply(Set.of());
+        var initial = serverQualifications(principal, ids);
+        var eligible = new LinkedHashSet<UUID>();
+        initial.forEach(
+                (id, proof) -> {
+                    if (proof.candidate()) eligible.add(id);
+                });
+        T result = query.apply(Set.copyOf(eligible));
+        if (!eligible.isEmpty()) {
+            var current = serverQualifications(principal, List.copyOf(eligible));
+            for (UUID id : eligible) requireSameProof(initial.get(id), current.get(id));
+        }
+        return result;
+    }
+
+    private Map<UUID, AuthorityProof> serverQualifications(UUID principal, List<UUID> ids) {
+        var capability = VisitorCapability.SERVER_ACCESS_QUALIFY;
+        var rows = resources.read().serverQualifications(ids);
+        var keys = new LinkedHashSet<ScopeKey>();
+        for (UUID id : ids) keys.add(new ScopeKey(capability.key(), id));
+        var grants = new GrantBatch(principal, keys);
+        var result = new LinkedHashMap<UUID, AuthorityProof>();
+        rows.forEach(
+                (id, row) -> result.put(id, combineProof(row, capability, null, grants::rows)));
+        return result;
+    }
+
+    private final class GrantBatch {
+        private final UUID principal;
+        private final Set<ScopeKey> keys;
+        private Map<ScopeKey, List<Row>> byScope;
+
+        private GrantBatch(UUID principal, Set<ScopeKey> keys) {
+            this.principal = principal;
+            this.keys = keys;
+        }
+
+        List<Row> rows(ScopeKey key) {
+            // A child owner, never the scan's candidate, supplies the actual grant scope.
+            if (!keys.contains(key))
+                return mapper.scope(principal, key.capability(), key.scopeId());
+            if (byScope == null) {
+                byScope = new HashMap<>();
+                for (var row : mapper.scopes(principal, keys))
+                    byScope.computeIfAbsent(
+                                    new ScopeKey(row.capability(), row.scopeId()),
+                                    ignored -> new ArrayList<>())
+                            .add(row);
+            }
+            return byScope.getOrDefault(key, List.of());
+        }
+    }
+
+    private static void requireProofTransaction() {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                .isActualTransactionActive())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+    }
+
+    private record GrantWindow(boolean present, Instant until) {
+        private static final GrantWindow NONE = new GrantWindow(false, null);
+        private static final GrantWindow UNBOUNDED = new GrantWindow(true, null);
+    }
+
+    private GrantWindow grantWindow(
+            VisitorResourceOwner.Resource resource,
+            VisitorCapability capability,
+            Function<ScopeKey, List<Row>> grants) {
+        if (!supports(resource, capability)) return GrantWindow.NONE;
+        var rows = grants.apply(new ScopeKey(capability.key(), resource.scope().id()));
+        Instant at = now();
+        Instant until = null;
+        for (var row : rows) {
+            if (!current(row, at)) continue;
+            var expiry = row.expiresAt();
+            if (expiry == null) return GrantWindow.UNBOUNDED;
+            if (until == null || expiry.isAfter(until)) until = expiry;
+        }
+        return until == null ? GrantWindow.NONE : new GrantWindow(true, until);
     }
 
     private List<VisitorAssignment> effective(
@@ -625,9 +885,13 @@ public final class VisitorAssignmentService {
     }
 
     private boolean current(Row row) {
+        return current(row, now());
+    }
+
+    private static boolean current(Row row, Instant at) {
         return row.state().equals("ACTIVE")
-                && !now().isBefore(row.createdAt())
-                && (row.expiresAt() == null || now().isBefore(row.expiresAt()));
+                && !at.isBefore(row.createdAt())
+                && (row.expiresAt() == null || at.isBefore(row.expiresAt()));
     }
 
     private void active(Row row) {
@@ -709,15 +973,12 @@ public final class VisitorAssignmentService {
                                                 var profile =
                                                         entry.profileWithReadiness(principal.id());
                                                 if (admin)
-                                                    org.las.log.authorization.PlatformAuthority
-                                                            .require(
-                                                                    "platform.visitor_access.manage",
-                                                                    principal,
-                                                                    profile == null
-                                                                            ? null
-                                                                            : profile.base(),
-                                                                    entry.activeAdministrator(
-                                                                            principal.id()));
+                                                    org.las.log.platform.PlatformAuthority.require(
+                                                            "platform.visitor_access.manage",
+                                                            principal,
+                                                            profile == null ? null : profile.base(),
+                                                            entry.activeAdministrator(
+                                                                    principal.id()));
                                                 org.las.log.authorization.PeopleAdmission
                                                         .requireCaller(profile.ready());
                                                 return work.get();
@@ -793,7 +1054,7 @@ public final class VisitorAssignmentService {
         else
             require(
                     entry.audit(
-                            new EntryMapper.Audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     actor.issuer(),
                                     actor.subject(),
@@ -810,9 +1071,9 @@ public final class VisitorAssignmentService {
                                     change.retainUntil())));
         var recipients = new java.util.TreeSet<UUID>();
         recipients.add(row.principalId());
-        governance.administrators().forEach(a -> recipients.add(a.id()));
+        recipients.addAll(governance.administratorRecipientIds());
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "VISITOR_ASSIGNMENT_CHANGED", time));
+            require(entry.publish(event, recipient, "VISITOR_ASSIGNMENT_CHANGED", time));
     }
 
     private <T> T mutation(EntryActor actor, UUID target, String requestId, Supplier<T> work) {
@@ -841,7 +1102,7 @@ public final class VisitorAssignmentService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

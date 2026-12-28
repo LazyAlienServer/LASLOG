@@ -1,9 +1,8 @@
 package org.las.log.authorization;
 
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.visitor.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -34,8 +33,8 @@ public class AuthorizationRuntimeConfiguration {
 
     @Bean
     AuthorizationExplanationService authorizationExplanationService(
-            AuthorizationFactsMapper facts,
-            EntryMapper entry,
+            AuthorizationSubjects facts,
+            PlatformMutation entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,
             SsoAccessObservationService access,

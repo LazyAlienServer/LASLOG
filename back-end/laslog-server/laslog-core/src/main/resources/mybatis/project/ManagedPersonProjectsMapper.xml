@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.infrastructure.ManagedPersonProjectsMapper">
+    <resultMap id="participation" type="org.las.log.project.ManagedPersonProjects$Participation">
+        <constructor>
+            <arg column="project_id" javaType="java.util.UUID"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="is_owner" javaType="_boolean"/>
+            <arg column="is_participant" javaType="_boolean"/>
+            <arg column="lifecycle" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="list" resultMap="participation" useCache="false" timeout="5">
+        WITH subject_projects AS (
+            SELECT project_id,true AS is_owner,false AS is_participant FROM laslog.project_owners WHERE principal_id=#{id}
+            UNION ALL
+            SELECT project_id,false,true FROM laslog.project_memberships WHERE principal_id=#{id} AND ended_at IS NULL
+        ), relationships AS (
+            SELECT project_id,bool_or(is_owner) AS is_owner,bool_or(is_participant) AS is_participant
+            FROM subject_projects GROUP BY project_id
+        )
+        SELECT p.project_id,p.name,r.is_owner,r.is_participant,p.lifecycle,p.created_at
+        FROM relationships r JOIN laslog.projects p USING(project_id)
+        WHERE NOT p.deletion_executing
+        <if test="after.time != null">AND (p.created_at,p.project_id) &lt; (#{after.time},#{after.id})</if>
+        ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p
+    </select>
+</mapper>

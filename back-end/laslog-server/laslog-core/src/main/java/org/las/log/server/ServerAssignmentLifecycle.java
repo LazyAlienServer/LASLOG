@@ -3,10 +3,10 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AssignmentChanges;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -16,21 +16,21 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 public final class ServerAssignmentLifecycle {
     private final ServerMapper mapper;
-    private final EntryMapper entry;
-    private final GovernanceMapper governance;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformJournal journal;
+    private final AssignmentChanges governance;
+    private final AuthorizationSubjects facts;
     private final Clock clock;
     private final TransactionTemplate tx;
 
     public ServerAssignmentLifecycle(
             ServerMapper mapper,
-            EntryMapper entry,
-            GovernanceMapper governance,
-            AuthorizationFactsMapper facts,
+            PlatformJournal journal,
+            AssignmentChanges governance,
+            AuthorizationSubjects facts,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
-        this.entry = entry;
+        this.journal = journal;
         this.governance = governance;
         this.facts = facts;
         this.clock = clock;
@@ -67,8 +67,8 @@ public final class ServerAssignmentLifecycle {
         if (actor == null) require(mapper.systemAudit(change));
         else
             require(
-                    entry.audit(
-                            new EntryMapper.Audit(
+                    journal.audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     actor.issuer(),
                                     actor.subject(),
@@ -83,13 +83,13 @@ public final class ServerAssignmentLifecycle {
                                     change.until())));
         var recipients = new TreeSet<UUID>();
         recipients.add(assignment.principalId());
-        governance.administrators().forEach(admin -> recipients.add(admin.id()));
+        recipients.addAll(governance.administratorRecipientIds());
         for (var role : mapper.assignments(assignment.serverId()))
             if (role.state().equals("ACTIVE")
                     && (role.expiresAt() == null || now().isBefore(role.expiresAt())))
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "SERVER_ADMINISTRATOR_CHANGED", time));
+            require(journal.publish(event, recipient, "SERVER_ADMINISTRATOR_CHANGED", time));
     }
 
     public void end(

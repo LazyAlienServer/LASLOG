@@ -10,4 +10,22 @@ export function protectedPageQuery(cursor: string | null, limit: number) {
   const checked = protectedCursor(cursor)
   return `?limit=${limit}${checked === null ? '' : `&cursor=${encodeURIComponent(checked)}`}`
 }
-export function protectedLocalTime(instant: string) { return new Date(instant).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' }) }
+const localDateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'long', hourCycle: 'h23' })
+// Keep the server's fractional seconds; Date only retains milliseconds.
+const fractionalSeconds = /\.\d+(?=Z$)/
+
+export function protectedLocalTime(instant: string) {
+  const display = localDateTime.format(new Date(instant))
+  const fraction = fractionalSeconds.exec(instant)?.[0]
+  return fraction ? display.replace(/\d{2}:\d{2}:\d{2}/, time => time + fraction) : display
+}
+
+export function protectedLocalTimeParts(instant: string) {
+  const fraction = fractionalSeconds.exec(instant)?.[0] ?? ''
+  let date = '', clock = ''
+  for (const { type, value } of localDateTime.formatToParts(new Date(instant))) {
+    if (clock || type === 'hour' || type === 'timeZoneName') clock += type === 'second' ? value + fraction : value
+    else date += value
+  }
+  return { date: date.trimEnd(), clock }
+}

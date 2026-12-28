@@ -1,20 +1,36 @@
 package org.las.log.announcement;
 
 import static org.las.log.announcement.AnnouncementAuthority.scopeId;
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.api.text.MarkdownSummary;
+import org.las.log.api.text.SearchTerms;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinQuery;
+import org.las.log.bulletin.BulletinText;
+import org.las.log.platform.ContentCommandAudit;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.project.ProjectAuthority.InterventionContext;
-import org.las.log.work.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceMentions;
+import org.las.log.reference.ReferenceProjection;
+import org.las.log.reference.ReferenceSource;
 
-/** The caller's current short transaction is owned by WorkAccess, not an old operation receipt. */
+/**
+ * The caller's current short transaction is owned by ContentAccess, not an old operation receipt.
+ */
 public final class AnnouncementService {
     public record Create(
             String scopeKind,
@@ -39,7 +55,8 @@ public final class AnnouncementService {
             String explanation,
             boolean notifyAudience,
             UUID revisionId,
-            boolean confirmed) {}
+            boolean confirmed,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> notifyMentions) {}
 
     public record Receipt(
             UUID operationId,
@@ -67,40 +84,61 @@ public final class AnnouncementService {
             String body,
             Instant updatedAt,
             Instant withdrawnAt,
-            String withdrawalExplanation) {}
+            String withdrawalExplanation,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
+
+    public record PublishedCard(
+            UUID announcementId, String title, String priority, Instant updatedAt) {}
+
+    public record Body(
+            String version,
+            UUID revisionId,
+            String markdown,
+            List<ReferenceProjection> resources) {}
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper mapper;
-    private final EntryMapper entry;
-    private final AnnouncementText text;
+    private final AnnouncementDetails details;
+    private final PlatformJournal journal;
+    private final BulletinText text;
     private final ProtectedCursor cursors;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final org.las.log.time.TimeAuthority time;
     private final AnnouncementFileMapper files;
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
-    private final org.las.log.project.ProjectMembershipMapper projects;
-    private final WorkCommands commandAudit;
+    private final org.las.log.project.ProjectContentAccess projects;
+    private final ContentCommandAudit commandAudit;
+    private final ReferenceDocuments references;
+    private final ReferenceMentions mentions;
+    private final ReferenceMentions.PublicationAudience referenceReaders;
 
     public AnnouncementService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
-            EntryMapper entry,
-            AnnouncementText text,
+            PlatformJournal journal,
+            BulletinText text,
             ProtectedCursor cursors,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             org.las.log.time.TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
-            org.las.log.project.ProjectMembershipMapper projects,
-            WorkCommands commandAudit) {
+            org.las.log.project.ProjectContentAccess projects,
+            ContentCommandAudit commandAudit,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            ReferenceMentions.PublicationAudience referenceReaders) {
         this.access = access;
         this.authority = authority;
         this.mapper = mapper;
-        this.entry = entry;
+        this.references = references;
+        this.mentions = mentions;
+        this.referenceReaders = referenceReaders;
+        this.details = new AnnouncementDetails(mapper, authority);
+        this.journal = journal;
         this.text = text;
         this.cursors = cursors;
         this.facts = facts;
@@ -111,8 +149,169 @@ public final class AnnouncementService {
         this.commandAudit = commandAudit;
     }
 
+    /** Publish-only reader. A manager's private drafts must not fill a preview window. */
+    public List<PublishedCard> publishedCards(EntryActor actor) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var candidates =
+                            mapper.publishedCardCandidates(
+                                    "PLATFORM",
+                                    null,
+                                    c.caller().member(),
+                                    now(),
+                                    VisibleWindow.SCAN_LIMIT);
+                    var rows =
+                            readablePublished(
+                                    c.caller(),
+                                    candidates,
+                                    AnnouncementMapper.PublishedCandidate::expiresAt,
+                                    5);
+                    if (rows.isEmpty()) return List.of();
+
+                    // The same version-bound title as the detail. Both title sources require
+                    // non-null title and body; no document body or reference is needed here.
+                    var titles = new HashMap<UUID, String>();
+                    for (var title : mapper.publishedCardTitles(rows))
+                        titles.put(title.announcementId(), title.title());
+                    var cards = new ArrayList<PublishedCard>(rows.size());
+                    for (var row : rows) {
+                        boolean unexpired = authority.unexpired(row.expiresAt());
+                        var title = titles.get(row.announcementId());
+                        if (title == null) unavailable();
+                        if (unexpired)
+                            cards.add(
+                                    new PublishedCard(
+                                            row.announcementId(),
+                                            title,
+                                            row.priority(),
+                                            row.updatedAt()));
+                    }
+                    return List.copyOf(cards);
+                });
+    }
+
+    public Page<Detail> serverOverview(EntryActor actor, UUID server) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var candidates =
+                            mapper.publishedPreview(
+                                    "SERVER",
+                                    server,
+                                    c.caller().member(),
+                                    now(),
+                                    VisibleWindow.SCAN_LIMIT);
+                    var rows =
+                            readablePublished(
+                                    c.caller(), candidates, AnnouncementMapper.Row::expiresAt, 3);
+                    return new Page<>(details.page(rows), null);
+                });
+    }
+
+    private <T extends AnnouncementMapper.Audience> List<T> readablePublished(
+            AuthorizationSubjects.Facts caller,
+            List<T> candidates,
+            Function<T, Instant> expiry,
+            int limit) {
+        var rows = new ArrayList<T>(limit);
+        for (var row : candidates) {
+            var expiresAt = expiry.apply(row);
+            if (!authority.audience(caller, row) || !authority.unexpired(expiresAt)) continue;
+            if (expiresAt != null) time.before(expiresAt);
+            rows.add(row);
+            if (rows.size() == limit) break;
+        }
+        return rows;
+    }
+
     public Detail detail(EntryActor actor, UUID id) {
-        return access.withContentReader(actor, true, c -> view(authority.read(c.caller(), id)));
+        return access.withContentReader(
+                actor, true, c -> details.view(authority.read(c.caller(), id)));
+    }
+
+    public List<ReferenceProjection> referenceTargets(
+            EntryActor actor, UUID id, List<ReferenceKey> targets) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var source = authority.manage(caller.caller(), id, false, null);
+                    if (!Set.of("DRAFT", "PUBLISHED").contains(authority.effectiveState(source)))
+                        conflict();
+                    return references.qualify(caller.caller(), targets);
+                });
+    }
+
+    public List<ReferenceProjection> publicationMentions(EntryActor actor, UUID id, long expected) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var current = authority.manage(caller.caller(), id, true, null);
+                    if (current.version() != expected)
+                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    var draft = mapper.draft(id);
+                    if (!Set.of("DRAFT", "PUBLISHED").contains(authority.effectiveState(current))
+                            || draft == null
+                            || !Objects.equals(draft.baseRevision(), current.currentRevision()))
+                        conflict();
+                    return mentions.candidates(
+                            caller.caller(),
+                            referenceSource(id, null),
+                            draft.body(),
+                            mentionAudience(caller, id));
+                });
+    }
+
+    private ReferenceMentions.Audience mentionAudience(ContentAccess.Context caller, UUID id) {
+        return ids -> referenceReaders.readableRecipients(id, ids, caller.caller().issuer(), now());
+    }
+
+    public Body authorBody(EntryActor actor, UUID id, UUID revisionId) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var current = authority.manage(caller.caller(), id, false, null);
+                    if (!authority.effectiveState(current).equals("PUBLISHED")
+                            || !revisionId.equals(current.currentRevision())) missing();
+                    var revision = mapper.revision(revisionId);
+                    if (revision == null) missing();
+                    return new Body(
+                            Long.toString(current.version()), revisionId, revision.body(), null);
+                });
+    }
+
+    public Body readerBody(EntryActor actor, UUID id, UUID revisionId) {
+        return access.withContentReader(
+                actor,
+                true,
+                caller -> {
+                    var current = authority.read(caller.caller(), id);
+                    if (current.state().equals("WITHDRAWN")
+                            || !revisionId.equals(current.currentRevision())) missing();
+                    var revision = mapper.revision(revisionId);
+                    if (revision == null) missing();
+                    var page =
+                            references.read(
+                                    caller.caller(),
+                                    referenceSource(id, revisionId),
+                                    revision.body(),
+                                    true);
+                    if (!current.equals(authority.read(caller.caller(), id))) conflict();
+                    return new Body(
+                            Long.toString(current.version()),
+                            revisionId,
+                            page.markdown(),
+                            page.resources());
+                });
+    }
+
+    static ReferenceSource referenceSource(UUID id, UUID revisionId) {
+        return new ReferenceSource(ReferenceSource.Field.ANNOUNCEMENT_BODY, id, revisionId);
     }
 
     public boolean management(EntryActor actor, UUID id) {
@@ -122,7 +321,7 @@ public final class AnnouncementService {
                 c -> authority.canManage(c.caller(), authority.read(c.caller(), id)));
     }
 
-    public AnnouncementMapper.Text draft(EntryActor actor, UUID id) {
+    public AnnouncementDraft draft(EntryActor actor, UUID id) {
         return access.withCaller(
                 actor,
                 List.of(),
@@ -177,9 +376,7 @@ public final class AnnouncementService {
                                     null,
                                     null);
                     required(mapper.insert(row));
-                    required(
-                            mapper.draftPut(
-                                    new AnnouncementMapper.Text(id, title, content, null, at)));
+                    required(mapper.draftPut(new AnnouncementDraft(id, title, content, null, at)));
                     record(c, row, "ANNOUNCEMENT_CREATED", null, intervention, request, false);
                     return store(c, row, "ANNOUNCEMENT_CREATED", null, key, fingerprint);
                 });
@@ -205,6 +402,10 @@ public final class AnnouncementService {
         if (body == null || body.action() == null) invalid();
         confirmed(body.confirmed());
         validKey(key);
+        if (body.notifyMentions() == null
+                || body.notifyMentions().size() > 100
+                || (!body.notifyMentions().isEmpty()
+                        && !Set.of("PUBLISH", "CORRECT").contains(body.action()))) invalid();
         String fingerprint = hash(id, body, match, intervention);
         return caller(
                 actor,
@@ -226,6 +427,7 @@ public final class AnnouncementService {
                     Instant expires = row.expiresAt(), withdrawn = null;
                     Integer pin = state.equals("PUBLISHED") ? row.pinPosition() : null;
                     String explanation = null;
+                    ReferenceDocuments.Prepared publishedReferences = null;
                     UUID audit = null;
                     switch (action) {
                         case "SAVE_DRAFT" -> {
@@ -233,7 +435,7 @@ public final class AnnouncementService {
                             var draft = mapper.draft(id);
                             required(
                                     mapper.draftPut(
-                                            new AnnouncementMapper.Text(
+                                            new AnnouncementDraft(
                                                     id,
                                                     text.title(body.title()),
                                                     text.body(body.body()),
@@ -257,6 +459,7 @@ public final class AnnouncementService {
                                 mapper.endAcks(id, retain(at));
                             }
                             target = BusinessIds.at(at);
+                            publishedReferences = ReferenceDocuments.prepare(draft.body());
                             required(
                                     mapper.revisionInsert(
                                             new AnnouncementMapper.Revision(
@@ -267,7 +470,9 @@ public final class AnnouncementService {
                                                     draft.body(),
                                                     at,
                                                     null,
-                                                    null)));
+                                                    null),
+                                            MarkdownSummary.extract(
+                                                    publishedReferences.summarySource())));
                             revision = target;
                             files.freeze(id, revision);
                             files.clearDraft(id);
@@ -306,7 +511,7 @@ public final class AnnouncementService {
                         }
                         case "WITHDRAW" -> {
                             if (!Set.of("PUBLISHED", "ARCHIVED").contains(state)) conflict();
-                            AnnouncementText.plain(body.explanation());
+                            BulletinText.plain(body.explanation());
                             if (body.explanation().isBlank()) invalid();
                             files.clearDraft(id);
                             if (mapper.draft(id) != null) required(mapper.draftDelete(id));
@@ -343,6 +548,18 @@ public final class AnnouncementService {
                                     explanation,
                                     audit);
                     required(mapper.update(changed));
+                    if (publishedReferences != null) {
+                        var source = referenceSource(id, revision);
+                        references.replace(c.caller(), source, publishedReferences, true);
+                        mentions.publish(
+                                c.caller(),
+                                source,
+                                publishedReferences,
+                                body.notifyMentions(),
+                                mentionAudience(c, id),
+                                request,
+                                at);
+                    }
                     if (action.equals("WITHDRAW")) mapper.anchorWithdrawal(id);
                     var after = mapper.find(id);
                     record(
@@ -485,33 +702,96 @@ public final class AnnouncementService {
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    UUID after = page.lastId();
-                    var items = new ArrayList<Detail>();
-                    boolean more = false;
-                    var scanned = mapper.list(kind, scope, after, 1001);
-                    for (var row : scanned) {
-                        after = row.announcementId();
-                        boolean visible =
-                                row.state().equals("DRAFT")
-                                        ? authority.canManage(c.caller(), row)
-                                        : authority.audience(c.caller(), row);
-                        if (!visible) continue;
-                        if (!archived && authority.effectiveState(row).equals("ARCHIVED")) continue;
-                        if (items.size() == limit) {
-                            more = true;
-                            break;
-                        }
-                        items.add(view(row));
-                    }
-                    String next =
-                            more
-                                    ? cursors.next(
-                                            binding, page, "ID", items.getLast().announcementId())
-                                    : scanned.size() == 1001
-                                            ? cursors.next(binding, page, "ID", after)
-                                            : null;
-                    return new Page<>(List.copyOf(items), next);
+                    var scanned = mapper.list(kind, scope, page.lastId(), VisibleWindow.SCAN_LIMIT);
+                    var window =
+                            VisibleWindow.select(
+                                    scanned,
+                                    limit,
+                                    row -> {
+                                        boolean visible =
+                                                row.state().equals("DRAFT")
+                                                        ? authority.canManage(c.caller(), row)
+                                                        : authority.audience(c.caller(), row);
+                                        return visible
+                                                && (archived
+                                                        || !authority
+                                                                .effectiveState(row)
+                                                                .equals("ARCHIVED"));
+                                    },
+                                    AnnouncementMapper.Row::announcementId);
+                    return new Page<>(
+                            details.page(window.rows()), window.next(cursors, binding, page));
                 });
+    }
+
+    public boolean creationScope(EntryActor actor, String kind, UUID id) {
+        scope(kind, id);
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    authority.manageScope(c.caller(), kind, id, true, null);
+                    return true;
+                });
+    }
+
+    public List<AnnouncementCenter.SearchHit> search(
+            EntryActor actor, SearchTerms query, int limit) {
+        SearchTerms.requireLimit(limit);
+        return access.withContentReader(actor, true, c -> search(c, query, limit, 0));
+    }
+
+    public NumberedPage<AnnouncementCenter.SearchHit> search(
+            EntryActor actor, SearchTerms query, NumberedPageParameters page) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var items = search(c, query, page.limit(), page.offset());
+                    try {
+                        return new NumberedPage<>(
+                                items,
+                                mapper.countPublishedSearch(c.caller(), query, time.instant()));
+                    } catch (org.springframework.dao.QueryTimeoutException failure) {
+                        throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                    }
+                });
+    }
+
+    private List<AnnouncementCenter.SearchHit> search(
+            ContentAccess.Context c, SearchTerms query, int limit, long offset) {
+        try {
+            var rows = mapper.searchPublished(c.caller(), query, time.instant(), limit, offset);
+            if (!rows.isEmpty()) {
+                mapper.pinCenterPage(rows.stream().map(AnnouncementCenter.SearchRow::id).toList());
+                if (!rows.equals(
+                        mapper.searchPublished(c.caller(), query, time.instant(), limit, offset)))
+                    throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+            }
+            for (var row : rows) if (row.validUntil() != null) time.before(row.validUntil());
+            return rows.stream().map(AnnouncementCenter.SearchRow::hit).toList();
+        } catch (org.springframework.dao.QueryTimeoutException failure) {
+            throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+        }
+    }
+
+    public NumberedPage<AnnouncementCenter.Item> center(
+            EntryActor actor, BulletinQuery query, boolean manageable) {
+        AnnouncementCenter.validateFilters(query);
+        return access.withContentReader(
+                actor,
+                true,
+                c ->
+                        BulletinQuery.read(
+                                time,
+                                at ->
+                                        mapper.center(
+                                                c.caller(),
+                                                query,
+                                                query.paging().offset(),
+                                                manageable,
+                                                at),
+                                mapper::pinCenterPage));
     }
 
     public Receipt operation(EntryActor actor, UUID operation) {
@@ -541,7 +821,7 @@ public final class AnnouncementService {
                 });
     }
 
-    Receipt replay(WorkAccess.Context c, String key, String fingerprint) {
+    Receipt replay(ContentAccess.Context c, String key, String fingerprint) {
         mapper.keyLock(c.caller().id(), hash(key));
         var prior = mapper.key(c.caller().id(), hash(key));
         if (prior == null) return null;
@@ -556,7 +836,7 @@ public final class AnnouncementService {
     }
 
     Receipt store(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             AnnouncementMapper.Row row,
             String action,
             UUID target,
@@ -591,40 +871,8 @@ public final class AnnouncementService {
                 repeated);
     }
 
-    private Detail view(AnnouncementMapper.Row row) {
-        String state = authority.effectiveState(row), title = null, body = null;
-        if (!state.equals("WITHDRAWN")) {
-            if (row.currentRevision() != null) {
-                var revision = mapper.revision(row.currentRevision());
-                title = revision.title();
-                body = revision.body();
-            } else {
-                var draft = mapper.draft(row.announcementId());
-                title = draft.title();
-                body = draft.body();
-            }
-        }
-        return new Detail(
-                row.announcementId(),
-                row.scopeKind(),
-                scopeId(row),
-                state,
-                row.priority(),
-                row.requiresAck(),
-                row.visitorAdmission(),
-                row.expiresAt(),
-                state.equals("PUBLISHED") ? row.pinPosition() : null,
-                Long.toString(row.version()),
-                state.equals("WITHDRAWN") ? null : row.currentRevision(),
-                title,
-                body,
-                row.updatedAt(),
-                row.withdrawnAt(),
-                row.withdrawalExplanation());
-    }
-
     void record(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             AnnouncementMapper.Row row,
             String action,
             UUID target,
@@ -651,8 +899,8 @@ public final class AnnouncementService {
                         at,
                         retain(at)));
         required(
-                entry.audit(
-                        new EntryMapper.Audit(
+                journal.audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 c.actor().issuer(),
                                 c.actor().subject(),
@@ -667,22 +915,57 @@ public final class AnnouncementService {
                                 retain(at))));
         if (intervention != null && row.projectId() != null)
             for (UUID owner : projects.owners(row.projectId()))
-                required(entry.notify(event, owner, "PROJECT_ANNOUNCEMENT_INTERVENTION", at));
-        if (notify)
-            for (UUID recipient : mapper.recipients(row.announcementId(), at)) {
-                var candidate = facts.target(recipient);
-                if (candidate != null && authority.audience(candidate, row))
-                    required(entry.notify(event, recipient, action, at));
+                required(journal.publish(event, owner, "PROJECT_ANNOUNCEMENT_INTERVENTION", at));
+        if (notify) {
+            final int batchSize = 100;
+            UUID after = null;
+            var recipients = new ArrayList<UUID>(batchSize);
+            while (true) {
+                var candidates = facts.activeProfilesAfter(after, batchSize);
+                for (var candidate : candidates)
+                    if (authority.audience(candidate, row)) recipients.add(candidate.id());
+                if (!recipients.isEmpty()
+                        && journal.publishToRecipients(event, recipients, action, at)
+                                != recipients.size()) unavailable();
+                if (candidates.size() < batchSize) break;
+                recipients.clear();
+                after = candidates.getLast().id();
             }
+        }
     }
 
     private void match(AnnouncementMapper.Row row, long expected, String supplied) {
         if (supplied == null) throw new ApiException(ApiErrorCode.PRECONDITION_REQUIRED);
-        if (expected != row.version() || !("\"" + hash(view(row)) + "\"").equals(supplied))
+        if (expected != row.version() || !("\"" + hash(details.view(row)) + "\"").equals(supplied))
             throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
     }
 
     public record Acknowledgement(UUID principalId, boolean acknowledged, Instant acknowledgedAt) {}
+
+    public AnnouncementCenter.Confirmation confirmation(EntryActor actor, UUID id) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                c -> {
+                    var row = acknowledgementTarget(c, id);
+                    var before = mapper.confirmation(id, row.currentRevision(), time.instant());
+                    acknowledgementTarget(c, id);
+                    var current = mapper.confirmation(id, row.currentRevision(), time.instant());
+                    if (current == null || !current.equals(before)) conflict();
+                    if (current.validUntil() != null) time.before(current.validUntil());
+                    return current.view();
+                });
+    }
+
+    private AnnouncementMapper.Row acknowledgementTarget(ContentAccess.Context c, UUID id) {
+        var row = authority.manage(c.caller(), id, false, null);
+        if (!authority.audience(c.caller(), row)) missing();
+        if (!row.requiresAck()
+                || row.currentRevision() == null
+                || !authority.effectiveState(row).equals("PUBLISHED")) conflict();
+        if (row.expiresAt() != null) time.before(row.expiresAt());
+        return row;
+    }
 
     public Page<AnnouncementAcknowledgementRow> acknowledgements(
             EntryActor actor, UUID id, Integer requested, String cursor) {
@@ -691,10 +974,7 @@ public final class AnnouncementService {
                 actor,
                 List.of(),
                 c -> {
-                    var row = authority.manage(c.caller(), id, false, null);
-                    if (!row.requiresAck()
-                            || row.currentRevision() == null
-                            || !authority.effectiveState(row).equals("PUBLISHED")) conflict();
+                    var row = acknowledgementTarget(c, id);
                     var binding =
                             new ProtectedCursor.Context(
                                     "ANNOUNCEMENT_ACKS",
@@ -707,32 +987,38 @@ public final class AnnouncementService {
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    UUID scanned = page.lastId();
-                    var candidates = mapper.audienceCandidates(scanned, 1001);
-                    var principals = new ArrayList<UUID>(limit);
-                    boolean more = false;
-                    for (var candidate : candidates) {
-                        scanned = candidate.id();
-                        if (!authority.audience(candidate, row)) continue;
-                        if (principals.size() == limit) {
-                            more = true;
-                            break;
-                        }
-                        principals.add(scanned);
+                    var before =
+                            mapper.currentAckPage(
+                                    id,
+                                    row.currentRevision(),
+                                    page.lastId(),
+                                    limit + 1,
+                                    time.instant());
+                    acknowledgementTarget(c, id);
+                    var current =
+                            mapper.currentAckPage(
+                                    id,
+                                    row.currentRevision(),
+                                    page.lastId(),
+                                    limit + 1,
+                                    time.instant());
+                    if (!current.equals(before)) conflict();
+                    boolean more = current.size() > limit;
+                    var items = more ? current.subList(0, limit) : current;
+                    for (var person : items) {
+                        if (person.validUntil() != null) time.before(person.validUntil());
                     }
-                    List<AnnouncementAcknowledgementRow> result =
-                            principals.isEmpty()
-                                    ? List.of()
-                                    : List.copyOf(
-                                            mapper.ackPage(row.currentRevision(), principals));
                     String next =
                             more
-                                    ? cursors.next(binding, page, "PRINCIPAL", principals.getLast())
-                                    : candidates.size() == 1001
-                                            ? cursors.next(binding, page, "PRINCIPAL", scanned)
-                                            : null;
-                    if (row.expiresAt() != null) time.before(row.expiresAt());
-                    return new Page<>(result, next);
+                                    ? cursors.next(
+                                            binding,
+                                            page,
+                                            "PRINCIPAL",
+                                            items.getLast().principalId())
+                                    : null;
+                    return new Page<>(
+                            items.stream().map(AnnouncementCenter.AudiencePerson::view).toList(),
+                            next);
                 });
     }
 
@@ -860,7 +1146,7 @@ public final class AnnouncementService {
                 });
     }
 
-    private void receiptAccess(WorkAccess.Context c, AnnouncementMapper.Operation operation) {
+    private void receiptAccess(ContentAccess.Context c, AnnouncementMapper.Operation operation) {
         if (!operation.action().equals("ANNOUNCEMENT_DRAFT_DELETED"))
             authority.read(c.caller(), operation.announcementId());
     }
@@ -1019,7 +1305,7 @@ public final class AnnouncementService {
     private <T> T caller(
             EntryActor actor,
             InterventionContext intervention,
-            Function<WorkAccess.Context, T> action) {
+            Function<ContentAccess.Context, T> action) {
         return access.withCaller(
                 actor,
                 List.of(),
@@ -1027,5 +1313,35 @@ public final class AnnouncementService {
                         intervention == null
                                 ? action.apply(c)
                                 : passwords.withRecent(actor.login(), () -> action.apply(c)));
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var principal = c.caller().id();
+                    var rows = mapper.pendingActions(principal, now(), after, limit + 1);
+                    var result =
+                            ActionItem.visible(
+                                    rows,
+                                    limit,
+                                    AnnouncementMapper.PendingAction::announcementId,
+                                    row -> {
+                                        if (!authority.audience(c.caller(), row)) return null;
+                                        if (row.expiresAt() != null) time.before(row.expiresAt());
+                                        return new ActionItem(
+                                                row.announcementId(),
+                                                row.currentRevision(),
+                                                row.title(),
+                                                row.updatedAt(),
+                                                row.expiresAt());
+                                    });
+                    if (!result.rows().isEmpty()
+                            && !rows.equals(
+                                    mapper.pendingActions(principal, now(), after, limit + 1)))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return result;
+                });
     }
 }

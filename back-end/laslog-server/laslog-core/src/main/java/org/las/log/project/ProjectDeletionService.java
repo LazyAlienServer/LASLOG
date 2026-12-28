@@ -7,13 +7,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.text.InputText;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Thirty-day project deletion is independent of archive and ordinary modification. */
@@ -46,8 +47,8 @@ public final class ProjectDeletionService {
     private final ProjectDeletionMapper deletions;
     private final ProjectMembershipMapper members;
     private final ProjectMapper projects;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -58,8 +59,8 @@ public final class ProjectDeletionService {
             ProjectDeletionMapper deletions,
             ProjectMembershipMapper members,
             ProjectMapper projects,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
@@ -100,6 +101,35 @@ public final class ProjectDeletionService {
                 });
     }
 
+    public OperationImpact requestImpact(EntryActor actor, UUID project, boolean intervention) {
+        return browser(
+                actor,
+                false,
+                c -> {
+                    if (intervention && !platform(c)) missing();
+                    var row = locked(project);
+                    var scope = audience(c, project, !intervention);
+                    requireRequestAvailable(project);
+                    var at = now();
+                    return new OperationImpact(
+                                    intervention ? "PROJECT_DELETE_INTERVENTION" : "PROJECT_DELETE",
+                                    project,
+                                    project,
+                                    List.of(
+                                            Long.toString(row.managementVersion()),
+                                            Long.toString(row.ownerSetVersion())),
+                                    OperationImpact.deadline(at, scope.authorityUntil()),
+                                    List.of(
+                                            OperationImpact.change("START_30_DAY_WAIT"),
+                                            OperationImpact.change(
+                                                    "PROJECT_DELETE_OWNED_RECORDS_AT_EXECUTION"),
+                                            OperationImpact.preserved(
+                                                    "PROJECT_DELETE_RETAINS_INDEPENDENT_RECORDS"),
+                                            OperationImpact.unknown("DELETION_CHILD_TOTALS")))
+                            .current(now());
+                });
+    }
+
     public ProjectTombstone tombstone(EntryActor actor, UUID project) {
         return browser(
                 actor,
@@ -134,9 +164,7 @@ public final class ProjectDeletionService {
                                     var row = locked(project);
                                     audience(c, project, true);
                                     versions(row, guard, expected);
-                                    var prior = deletions.latest(project);
-                                    if (prior != null && !prior.state().equals("CANCELLED"))
-                                        conflict();
+                                    requireRequestAvailable(project);
                                     Instant at = now();
                                     UUID id = BusinessIds.at(at);
                                     require(
@@ -234,8 +262,7 @@ public final class ProjectDeletionService {
                                 var row = locked(project);
                                 audience(c, project, false);
                                 versions(row, guard, expected);
-                                var prior = deletions.latest(project);
-                                if (prior != null && !prior.state().equals("CANCELLED")) conflict();
+                                requireRequestAvailable(project);
                                 Instant at = now();
                                 UUID id = BusinessIds.at(at);
                                 require(
@@ -330,7 +357,7 @@ public final class ProjectDeletionService {
                                 "DISPUTE",
                                 "OWNER_REQUEST")
                         .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
+        return InputText.text(reason, 512, true, false);
     }
 
     public Receipt hold(
@@ -356,7 +383,7 @@ public final class ProjectDeletionService {
                                 "DISPUTE",
                                 "OWNER_REQUEST")
                         .contains(context)) invalid();
-        String text = ServerText.text(reason, 512, true, false);
+        String text = InputText.text(reason, 512, true, false);
         return browser(
                 actor,
                 true,
@@ -457,7 +484,7 @@ public final class ProjectDeletionService {
         require(members.change(event, project, c.caller().id(), action, target, reason, at, until));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -473,7 +500,7 @@ public final class ProjectDeletionService {
                                 at,
                                 until)));
         for (UUID recipient : members.owners(project))
-            require(entry.notify(event, recipient, action, at));
+            require(entry.publish(event, recipient, action, at));
         var operationRow =
                 new ProjectMembershipMapper.Operation(
                         operation,
@@ -500,6 +527,11 @@ public final class ProjectDeletionService {
                 row.acceptedAt(),
                 repeated,
                 "INTENT_RECORDED");
+    }
+
+    private void requireRequestAvailable(UUID project) {
+        var prior = deletions.latest(project);
+        if (prior != null && !prior.state().equals("CANCELLED")) conflict();
     }
 
     private ProjectMapper.Row locked(UUID project) {

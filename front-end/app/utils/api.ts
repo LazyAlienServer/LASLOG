@@ -32,16 +32,49 @@ function localApiPath(path: string) {
   }
 }
 
+const workId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const progressActions = `progress/(?:mode|stages(?:/${workId}/(?:edit|move|primary|mark|reopen|delete))?)`
+const taskActions = `(?:edit|delete|state|complete|reopen|claim|exit|checklist(?:/${workId}/(?:edit|move|toggle|delete))?|assignments/${workId}/(?:assign|remove)|dependencies/${workId}/(?:add|delete))`
+const workPath = new RegExp(`^/api/v1/projects/(${workId})/(?:${progressActions}|tasks(?:/(${workId})/${taskActions})?)$`)
+const workVersion = new RegExp(`^"(progress|task)-(${workId})-(0|[1-9][0-9]{0,18})(-[0-9a-f]{64})?"$`)
+const postPath = new RegExp(`^/api/v1/projects/${workId}/posts/(${workId})(?:/pin)?$`)
+const workMediaUpload = new RegExp(`^/api/v1/projects/(${workId})/media/(task|task-completion|stage|milestone)/(${workId})/uploads(?:\\?.*)?$`)
+export function projectPostTag(value: unknown, post: string): value is string {
+  const prefix = `"post-${post}-`
+  if (typeof value !== 'string' || !value.startsWith(prefix)) return false
+  const revision = /^(0|[1-9][0-9]{0,18})"$/.exec(value.slice(prefix.length))
+  return revision !== null && BigInt(revision[1]!) <= 9223372036854775807n
+}
+function validProjectWorkMatch(path: string, expected: string) {
+  const scope = workPath.exec(path)
+  const tag = workVersion.exec(expected)
+  return !!scope && !!tag && BigInt(tag[3]!) <= 9223372036854775807n
+    && (scope[2] ? tag[1] === 'task' && tag[2] === scope[2] && !!tag[4]
+      : tag[1] === 'progress' && tag[2] === scope[1] && !tag[4])
+}
+
 export async function requestJson<T>(
   path: string,
   decode: Decoder<T>,
-  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string } } = {},
+  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string, 'X-Inbox-Login'?: string, 'X-Laslog-Login-Context'?: string }, signal?: AbortSignal } = {},
   fetcher: Fetcher = globalThis.fetch,
 ): Promise<T> {
   localApiPath(path)
   const method = options.method ?? 'GET'
   const headers = new Headers({ Accept: 'application/json, application/problem+json' })
   if (options.headers) {
+    const context = options.headers['X-Laslog-Login-Context']
+    if (context !== undefined) {
+      if (method !== 'GET' || path !== '/api/auth/csrf' || !new RegExp(`^${workId}$`).test(context))
+        throw new Error('Invalid logout login context')
+      headers.set('X-Laslog-Login-Context', context)
+    }
+    const login = options.headers['X-Inbox-Login']
+    if (login !== undefined) {
+      if (!/^\/api\/v1\/me\/notifications(?:\?|$|\/)/.test(path) || !new RegExp(`^${workId}$`).test(login))
+        throw new Error('Invalid notification login reference')
+      headers.set('X-Inbox-Login', login)
+    }
     const key = options.headers['Idempotency-Key']
     if (key !== undefined) {
       if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Invalid request key')
@@ -50,7 +83,16 @@ export async function requestJson<T>(
     const expected = options.headers['If-Match']
     if (expected !== undefined) {
       const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
-      if (!match || BigInt(match[1]!) > 9223372036854775807n) throw new Error('Invalid expected version')
+      const contentTag = /^\/api\/v1\/(?:platform\/)?(?:announcements|polls)\//.test(path) && /^"[0-9a-f]{64}"$/.test(expected)
+      const post = (method === 'PUT' || method === 'DELETE') ? postPath.exec(path)?.[1]
+        : method === 'POST' ? /^\/api\/v1\/projects\/[0-9a-f-]{36}\/media\/post\/([0-9a-f-]{36})\/uploads\?confirmed=true&size=[1-9][0-9]{0,7}$/.exec(path)?.[1] : undefined
+      const media = method === 'POST' ? workMediaUpload.exec(path) : null
+      const ownerPath = media ? `/api/v1/projects/${media[1]}/${media[2]!.startsWith('task') ? `tasks/${media[3]}/edit` : 'progress/mode'}` : path
+      const valid = method === 'POST' && workPath.test(ownerPath)
+        ? validProjectWorkMatch(ownerPath, expected)
+        : post ? projectPostTag(expected, post)
+          : match ? BigInt(match[1]!) <= 9223372036854775807n : contentTag
+      if (!valid) throw new Error('Invalid expected version')
       headers.set('If-Match', expected)
     }
   }
@@ -65,7 +107,8 @@ export async function requestJson<T>(
   }
   if (options.octetStream !== undefined) headers.set('Content-Type', 'application/octet-stream')
   else if (options.body !== undefined) headers.set('Content-Type', 'application/json')
-  const signal = AbortSignal.timeout(8000)
+  const timeout = AbortSignal.timeout(options.octetStream ? 120000 : 8000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   let response: Response
   let body: unknown
   try {
@@ -81,6 +124,7 @@ export async function requestJson<T>(
   catch {
     throw new ApiFailure('network')
   }
+  if (signal.aborted) throw new ApiFailure('network')
   const requestId = response.headers.get('X-Request-Id')
   if (!response.ok) {
     const error = isRecord(body) && isRecord(body.error) ? body.error : null

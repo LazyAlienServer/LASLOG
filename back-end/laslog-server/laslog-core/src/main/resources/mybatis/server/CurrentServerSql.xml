@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.CurrentServerSql">
+  <sql id="notSuppressedOrDeleting">
+    NOT EXISTS (SELECT FROM laslog.server_suppression_roots x WHERE x.server_id=${server}.server_id)
+    AND NOT EXISTS (SELECT FROM laslog.server_deletion_requests x
+                    WHERE x.server_id=${server}.server_id AND x.state IN (${deletionStates}))
+  </sql>
+  <sql id="storageAdminServers">
+    SELECT s.server_id FROM laslog.managed_servers s WHERE s.state IN ('ACTIVE','ARCHIVED')
+      AND <include refid="org.las.log.server.CurrentServerSql.notSuppressedOrDeleting">
+        <property name="server" value="s"/>
+        <property name="deletionStates" value="'EXECUTING'"/>
+      </include>
+      AND NOT EXISTS (SELECT FROM laslog.server_deletion_tombstones x WHERE x.server_id=s.server_id)
+  </sql>
+</mapper>

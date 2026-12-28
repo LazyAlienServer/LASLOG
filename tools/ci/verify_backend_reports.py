@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Require fresh, passing Gradle XML with the standard PostgreSQL suites present."""
+"""Require fresh, passing Gradle XML for the standard or COMMUNITY verification."""
 import argparse
 import os
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-# Gradle's standard Test tasks (the optional browser/gateway tasks are separate).
+# Gradle's standard Test tasks; COMMUNITY is verified separately below.
 # Each source set requires reports for its *Test.java classes. The minimum number of
 # suites that directly create a PostgreSQL container prevents source removal from
 # silently weakening the gate. Suites inheriting a fixture still require reports.
@@ -17,6 +17,7 @@ SOURCES = {
     'verifyHostTool': (('laslog-host-tool/src/hostToolTest', 1),),
     'verifyApplicationStartup': (('integration-tests/src/distributionTest', 1),),
 }
+COMMUNITY_SOURCES = {'verifyHumanBrowserFlow': (('integration-tests/src/humanBrowserTest', 1),)}
 SERVER = Path(__file__).resolve().parents[2] / 'back-end' / 'laslog-server'
 PG_CONTAINER = re.compile(r'\bnew\s+PostgreSQLContainer\s*<')
 COUNTS = ('tests', 'failures', 'errors', 'skipped')
@@ -40,9 +41,9 @@ def annotate_failures(task, cases, remaining):
     return remaining
 
 
-def expected_suites(task):
+def expected_suites(task, sources):
     expected = set()
-    for source, minimum_postgres in SOURCES[task]:
+    for source, minimum_postgres in sources:
         base = SERVER / source / 'java'
         classes = list(base.rglob('*Test.java'))
         if not classes:
@@ -56,13 +57,13 @@ def expected_suites(task):
     return expected
 
 
-def verify(root):
+def verify(root, sources=SOURCES):
     total = 0
     annotations = 10 if os.environ.get('GITHUB_ACTIONS') == 'true' else 0
     problems = []
-    for task in SOURCES:
+    for task, inputs in sources.items():
         reports = sorted((root / task).glob('TEST-*.xml'))
-        missing = expected_suites(task) - {report.name[5:-4] for report in reports}
+        missing = expected_suites(task, inputs) - {report.name[5:-4] for report in reports}
         for suite in sorted(missing):
             problems.append(f'{task}: required suite {suite} is missing')
         count = 0
@@ -81,7 +82,7 @@ def verify(root):
                                 f'(tests={tests}, failures={failures}, errors={errors}, skipped={skipped})')
             count += tests
         if not invalid and not missing:
-            print(f'{task}: {count} executed tests; all standard suites present; no failures, errors, or skips')
+            print(f'{task}: {count} executed tests; all required suites present; no failures, errors, or skips')
         total += count
     if problems:
         raise ValueError('; '.join(problems))
@@ -91,9 +92,10 @@ def verify(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('test_results', type=Path)
+    parser.add_argument('--community-only', action='store_true', help='require the explicit COMMUNITY suite report only')
     args = parser.parse_args()
     try:
-        verify(args.test_results)
+        verify(args.test_results, COMMUNITY_SOURCES if args.community_only else SOURCES)
     except (OSError, KeyError, ValueError, ET.ParseError) as failure:
         parser.exit(1, f'Backend report gate failed: {failure}\n')
 

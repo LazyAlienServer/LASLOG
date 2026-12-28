@@ -1,5 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
+import { readLoginContext } from './session'
 import { visitorScopes } from './visitor-assignments'
 import { decodeMemberServers, validateMemberGrants } from './member-invitation-servers'
 import type { MemberServerOffer, MemberServerGrant, MemberServerConsent } from './member-invitation-servers'
@@ -81,6 +82,12 @@ export function decodeIssued(value: unknown): InvitationIssue {
   return { invitationId: value.invitationId, expiresAt: value.expiresAt, token: value.repeated ? null : value.token as string, repeated: value.repeated }
 }
 export function fetchEntry() { return requestJson('/api/v1/entry-state', decodeEnvelope(decodeEntry)) }
+export function fetchLogoutEntry(signal: AbortSignal) {
+  return requestJson('/api/v1/entry-state', (value, response) => ({
+    principal: decodeEnvelope(decodeEntry)(value).principalId,
+    loginContext: readLoginContext(response),
+  }), { signal })
+}
 export async function inspectInvitation(token: string) {
   return requestJson('/api/v1/invitations/inspect', decodeEnvelope((value) => {
     const invitation = decodeInvitation(value)
@@ -174,14 +181,15 @@ export async function confirmInvitationRuleChanges(receipt: InvitationReceipt, c
   const { path, decoder } = ownReceipt(receipt.invitationId)
   return requestJson(`${path}/server-consents`, decoder, { method: 'POST', body: { revision: receipt.revision, changes, confirmed: true }, csrf: await fetchProof() })
 }
-export async function issueInvitation(kind: 'MEMBER_INVITATION' | 'BASIC_VISITOR', maximum: number, days: number, key: string) {
+export async function issueInvitation(kind: 'MEMBER_INVITATION' | 'BASIC_VISITOR', maximum: number, days: number, key: string, target?: string) {
+  if (target && !uuid.test(target)) throw new Error('Invalid invitation target')
   return requestJson('/api/v1/admin/invitations', decodeEnvelope(decodeIssued), {
-    method: 'POST', body: { kind, maxRedemptions: maximum, lifetimeDays: days }, csrf: await fetchProof(), headers: { 'Idempotency-Key': key },
+    method: 'POST', body: { kind, maxRedemptions: maximum, lifetimeDays: days, ...(target ? { targetPrincipalId: target } : {}) }, csrf: await fetchProof(), headers: { 'Idempotency-Key': key },
   })
 }
-export async function issueScopedInvitation(maximum: number, days: number, grants: InvitationGrantInput[], key: string) {
-  if (grants.length < 1 || grants.length > 10 || grants.some(g => !Object.hasOwn(visitorScopes, g.capability) || !uuid.test(g.scopeId) || (g.expiresAt !== null && !instant(g.expiresAt)))) throw new Error('Invalid scoped invitation')
-  return requestJson('/api/v1/admin/invitations', decodeEnvelope(decodeIssued), { method: 'POST', body: { kind: 'SCOPED_VISITOR', maxRedemptions: maximum, lifetimeDays: days, grants, confirmed: true }, csrf: await fetchProof(), headers: { 'Idempotency-Key': key } })
+export async function issueScopedInvitation(maximum: number, days: number, grants: InvitationGrantInput[], key: string, target?: string) {
+  if ((target && !uuid.test(target)) || grants.length < 1 || grants.length > 10 || grants.some(g => !Object.hasOwn(visitorScopes, g.capability) || !uuid.test(g.scopeId) || (g.expiresAt !== null && !instant(g.expiresAt)))) throw new Error('Invalid scoped invitation')
+  return requestJson('/api/v1/admin/invitations', decodeEnvelope(decodeIssued), { method: 'POST', body: { kind: 'SCOPED_VISITOR', maxRedemptions: maximum, lifetimeDays: days, grants, confirmed: true, ...(target ? { targetPrincipalId: target } : {}) }, csrf: await fetchProof(), headers: { 'Idempotency-Key': key } })
 }
 export async function issueMemberServerInvitation(days: number, grants: MemberServerGrant[], reason: string, target: string, key: string) {
   validateMemberGrants(grants); if (!Number.isInteger(days) || days < 1 || days > 30 || (target && !uuid.test(target)) || reason.length > 512) throw new Error('Invalid member invitation')

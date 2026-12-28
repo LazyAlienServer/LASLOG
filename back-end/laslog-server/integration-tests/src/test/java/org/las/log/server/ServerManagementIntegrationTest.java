@@ -9,7 +9,7 @@ import org.junit.jupiter.api.*;
 import org.las.log.LasLogApplication;
 import org.las.log.api.*;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.*;
@@ -41,9 +41,10 @@ class ServerManagementIntegrationTest {
 
     @Autowired JdbcClient jdbc;
     @Autowired ServerMapper mapper;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired EntryMapper entry;
     @Autowired GovernanceMapper governanceMapper;
-    @Autowired AuthorizationFactsMapper facts;
+    @Autowired AuthorizationSubjects facts;
     @Autowired VisitorMapper visitors;
     @Autowired SessionCustodyMapper sessionMapper;
     @Autowired ServerVisitorResourceOwner visitorOwner;
@@ -75,7 +76,8 @@ class ServerManagementIntegrationTest {
     @BeforeEach
     void setup() {
         jdbc.sql(
-                        "TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
+                        "TRUNCATE laslog.resource_references,laslog.reference_mention_state,laslog.reference_documents,laslog.project_completion_occurrences,"
+                                + "laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.project_task_deadline_notices,laslog.content_like_windows,laslog.content_likes,laslog.project_posts,laslog.project_activity_events,laslog.project_media_images,laslog.project_media_documents,laslog.project_presentations,laslog.work_tag_links,laslog.work_tags,laslog.project_task_assignments,laslog.project_task_checklist,laslog.project_task_dependencies,laslog.project_tasks,laslog.project_progress_stages,laslog.project_progress,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
                                 + "laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"
                                 + "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_access_changes,laslog.platform_responsibility_domains,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_notifications,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.oidc_session_logout_guards,laslog.session_authorized_clients,laslog.local_login_sessions")
                 .update();
@@ -156,6 +158,7 @@ class ServerManagementIntegrationTest {
         governance =
                 new PlatformAdministratorService(
                         governanceMapper,
+                        executions,
                         entry,
                         access,
                         sessions,
@@ -185,6 +188,7 @@ class ServerManagementIntegrationTest {
         var assignments =
                 new VisitorAssignmentService(
                         visitors,
+                        executions,
                         entry,
                         governanceMapper,
                         registry,
@@ -311,6 +315,99 @@ class ServerManagementIntegrationTest {
     }
 
     @Test
+    void presentationReplacementIsScopedOrderedAndNoopUsesTheCheckedVersion() {
+        UUID server = create(), other = create();
+        grant(server, null);
+        assertThat(service.detail(member, server).presentation())
+                .isEqualTo(new ServerPresentation(null, List.of()));
+        var fields =
+                List.of(
+                        new ServerPresentation.Field(" Version ", " 1.21 "),
+                        new ServerPresentation.Field("Description", "<b>literal</b>"));
+        String original = etag(server);
+        assertCode(
+                () -> service.presentation(member, other, null, fields, true, etag(other), "other"),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        var saved =
+                service.presentation(
+                        member, server, " mc.example.net:25566 ", fields, true, original, "save");
+        assertThat(saved.presentation())
+                .isEqualTo(
+                        new ServerPresentation(
+                                "mc.example.net:25566",
+                                List.of(
+                                        new ServerPresentation.Field("Version", "1.21"),
+                                        fields.getLast())));
+        assertCode(
+                () -> service.presentation(member, server, null, fields, true, original, "stale"),
+                ApiErrorCode.PRECONDITION_FAILED);
+        assertThat(
+                        service.presentation(
+                                member,
+                                server,
+                                "mc.example.net:25566",
+                                fields,
+                                true,
+                                etag(server),
+                                "noop"))
+                .isEqualTo(saved);
+        assertThat(service.detail(admin, server)).isEqualTo(saved);
+        var reordered =
+                service.presentation(
+                        member, server, null, fields.reversed(), true, etag(server), "reorder");
+        assertThat(reordered.revision()).isNotEqualTo(saved.revision());
+        assertThat(reordered.presentation().connectionAddressOverride()).isNull();
+        assertThat(reordered.presentation().displayFields())
+                .extracting(ServerPresentation.Field::label)
+                .containsExactly("Description", "Version");
+        var audit =
+                jdbc.sql(
+                                "SELECT request_id,reason FROM laslog.platform_audit_events WHERE action = 'SERVER_PROFILE_CHANGED'")
+                        .query((r, n) -> r.getString("request_id") + ":" + r.getString("reason"))
+                        .list();
+        assertThat(audit)
+                .containsExactlyInAnyOrder(
+                        "save:MANAGEMENT_CONFIRMED", "reorder:MANAGEMENT_CONFIRMED");
+    }
+
+    @Test
+    void concurrentPresentationReplacementCannotOverwriteTheWinningVersion() throws Exception {
+        UUID server = create();
+        String expected = etag(server);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            java.util.function.Function<String, Callable<String>> write =
+                    address ->
+                            () -> {
+                                start.await();
+                                try {
+                                    service.presentation(
+                                            admin, server, address, List.of(), true, expected,
+                                            address);
+                                    return address;
+                                } catch (ApiException conflict) {
+                                    assertThat(conflict.code())
+                                            .isEqualTo(ApiErrorCode.PRECONDITION_FAILED);
+                                    return "";
+                                }
+                            };
+            var a = executor.submit(write.apply("first.example.net"));
+            var b = executor.submit(write.apply("second.example.net"));
+            start.countDown();
+            var winner =
+                    List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)).stream()
+                            .filter(result -> !result.isEmpty())
+                            .toList();
+            assertThat(winner)
+                    .containsExactly(
+                            service.detail(admin, server)
+                                    .presentation()
+                                    .connectionAddressOverride());
+            assertThat(service.detail(admin, server).revision()).isEqualTo("1");
+        }
+    }
+
+    @Test
     void ordinaryEditsNeedNoRecentPasswordButCreateAndRoleChangesDo() {
         UUID server = create();
         grant(server, null);
@@ -320,7 +417,7 @@ class ServerManagementIntegrationTest {
         service.resources(
                 member,
                 server,
-                List.of(new ServerMapper.Link("Documentation", "https://example.org/docs")),
+                List.of(new ServerLink("Documentation", "https://example.org/docs")),
                 true,
                 etag(server),
                 "links");
@@ -400,7 +497,8 @@ class ServerManagementIntegrationTest {
         service.profile(admin, server, "😀".repeat(64), null, true, before, "unicode");
         before = etag(server);
         final String expected = before;
-        for (String name : List.of("x".repeat(65), "\uD800", "bad\tname", " "))
+        for (String name :
+                List.of("x".repeat(65), "\uD800", "\uDC00", "bad\tname", "bad\u0085name", " "))
             assertCode(
                     () -> service.profile(admin, server, name, null, true, expected, "invalid"),
                     ApiErrorCode.INVALID_REQUEST);
@@ -417,6 +515,8 @@ class ServerManagementIntegrationTest {
                         "http://example.org",
                         "javascript:alert(1)",
                         "https://user:pass@example.org",
+                        "https:///missing-host",
+                        "https://example.org/%ZZ",
                         "https://example.org/a/../b",
                         "https://example.org/" + "中".repeat(300)))
             assertCode(
@@ -424,7 +524,7 @@ class ServerManagementIntegrationTest {
                             service.resources(
                                     admin,
                                     server,
-                                    List.of(new ServerMapper.Link("link", url)),
+                                    List.of(new ServerLink("link", url)),
                                     true,
                                     expected,
                                     "unsafe-link"),
@@ -435,7 +535,7 @@ class ServerManagementIntegrationTest {
                                 admin,
                                 server,
                                 Collections.nCopies(
-                                        21, new ServerMapper.Link("link", "https://example.org")),
+                                        21, new ServerLink("link", "https://example.org")),
                                 true,
                                 expected,
                                 "too-many"),
@@ -449,9 +549,8 @@ class ServerManagementIntegrationTest {
         UUID server = create();
         var links =
                 List.of(
-                        new ServerMapper.Link(
-                                "<private-label>", "https://example.org/private-path"),
-                        new ServerMapper.Link("second", "https://example.org/second"));
+                        new ServerLink("<private-label>", "https://example.org/private-path"),
+                        new ServerLink("second", "https://example.org/second"));
         service.profile(
                 admin, server, "private-name", "private-summary", true, etag(server), "profile");
         service.rules(admin, server, "private-rule-body", true, etag(server), "rules");
@@ -1013,6 +1112,58 @@ class ServerManagementIntegrationTest {
                                                 + "','2026-03-28T12:00:00Z','2026-03-29T12:00:00Z')"))
                         .isOne();
             }
+        } finally {
+            try (var c = POSTGRES.createConnection("")) {
+                c.createStatement().execute("DROP DATABASE " + database + " WITH (FORCE)");
+            }
+        }
+    }
+
+    @Test
+    void presentationMigrationPreservesPreviouslyVersionedServersWithoutBackfill()
+            throws Exception {
+        String database = "presentation_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try (var c = POSTGRES.createConnection("")) {
+            c.createStatement().execute("CREATE DATABASE " + database);
+        }
+        String url =
+                "jdbc:postgresql://"
+                        + POSTGRES.getHost()
+                        + ":"
+                        + POSTGRES.getMappedPort(5432)
+                        + "/"
+                        + database;
+        var source =
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        url, POSTGRES.getUsername(), POSTGRES.getPassword());
+        try {
+            org.flywaydb.core.Flyway.configure().dataSource(source).target("89").load().migrate();
+            var fixture = JdbcClient.create(source);
+            UUID server = UUID.randomUUID();
+            fixture.sql(
+                            """
+                            INSERT INTO laslog.managed_servers(server_id,name,summary,revision,created_at,updated_at)
+                            VALUES(:server,'Existing','Existing summary',7,now(),now())
+                            """)
+                    .param("server", server)
+                    .update();
+            org.flywaydb.core.Flyway.configure().dataSource(source).target("91").load().migrate();
+            var retained =
+                    fixture.sql(
+                                    """
+                                    SELECT name,summary,revision,connection_address_override,
+                                           CAST(display_fields AS text) fields
+                                    FROM laslog.managed_servers WHERE server_id=:server
+                                    """)
+                            .param("server", server)
+                            .query()
+                            .singleRow();
+            assertThat(retained)
+                    .containsEntry("name", "Existing")
+                    .containsEntry("summary", "Existing summary")
+                    .containsEntry("revision", 7L)
+                    .containsEntry("connection_address_override", null)
+                    .containsEntry("fields", "[]");
         } finally {
             try (var c = POSTGRES.createConnection("")) {
                 c.createStatement().execute("DROP DATABASE " + database + " WITH (FORCE)");

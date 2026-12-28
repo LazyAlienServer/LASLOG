@@ -70,29 +70,18 @@ public final class GatewayEndpointService {
                             Optional.ofNullable(endpoints.inventory(proof.gatewayId())).orElse(0L);
                     if (current != revision)
                         throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-                    if (new HashSet<>(old.stream().map(Endpoint::name).toList()).size()
-                                    + items.stream()
-                                            .filter(
-                                                    item ->
-                                                            old.stream()
-                                                                    .noneMatch(
-                                                                            row ->
-                                                                                    row.name()
-                                                                                            .equals(
-                                                                                                    item
-                                                                                                            .serverName())))
-                                            .count()
-                            > 100) unavailable();
+                    var previousByName = HashMap.<String, Endpoint>newHashMap(old.size());
+                    for (var row : old) previousByName.put(row.name(), row);
+                    int retained = old.size();
+                    for (var item : items)
+                        if (!previousByName.containsKey(item.serverName()) && ++retained > 100)
+                            unavailable();
                     Instant time =
                             clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     endpoints.ensure(proof.gatewayId(), time);
                     boolean changed = false;
                     for (var item : items) {
-                        var row =
-                                old.stream()
-                                        .filter(value -> value.name().equals(item.serverName()))
-                                        .findFirst()
-                                        .orElse(null);
+                        var row = previousByName.get(item.serverName());
                         if (row == null) {
                             require(
                                     endpoints.insert(
@@ -152,12 +141,13 @@ public final class GatewayEndpointService {
                                     items.stream()
                                             .sorted(Comparator.comparing(Discovered::serverName))
                                             .toList())) unavailable();
-                    for (var previous : old) {
-                        var currentRow = endpoints.get(proof.gatewayId(), previous.name());
-                        if (currentRow == null
-                                || !Objects.equals(currentRow.server(), previous.server()))
+                    // The final inventory contains every retained name, including absent endpoints.
+                    for (var row : result.endpoints()) {
+                        var previous = previousByName.remove(row.serverName());
+                        if (previous != null && !Objects.equals(row.serverId(), previous.server()))
                             unavailable();
                     }
+                    if (!previousByName.isEmpty()) unavailable();
                     return result;
                 });
     }

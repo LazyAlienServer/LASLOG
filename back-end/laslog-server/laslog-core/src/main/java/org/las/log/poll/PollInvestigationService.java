@@ -1,16 +1,18 @@
 package org.las.log.poll;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.time.Instant;
 import java.util.*;
-import org.las.log.announcement.AnnouncementText;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinText;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.*;
 
 /** Exact subject evidence, never ordinary manager authority or incident-preservation write. */
 public final class PollInvestigationService {
@@ -24,7 +26,7 @@ public final class PollInvestigationService {
 
     public record Page(List<Evidence> items, String nextCursor) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final PollMapper polls;
     private final PollInvestigationMapper evidence;
     private final PasswordEvidenceCustody passwords;
@@ -33,7 +35,7 @@ public final class PollInvestigationService {
     private final ProtectedCursor cursors;
 
     public PollInvestigationService(
-            WorkAccess access,
+            ContentAccess access,
             PollMapper polls,
             PollInvestigationMapper evidence,
             PasswordEvidenceCustody passwords,
@@ -68,14 +70,14 @@ public final class PollInvestigationService {
                 request,
                 () -> {
                     confirmed(confirmed);
-                    AnnouncementText.plain(reason);
+                    BulletinText.plain(reason);
                     if (reason.isBlank()) invalid();
                     int limit = PageParameters.of(requested, cursor).limit();
                     return access.withCaller(
                             actor,
                             List.of(),
                             c -> {
-                                if (!WorkAccess.platform(c))
+                                if (!ContentAccess.platform(c))
                                     throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                                 return passwords.withRecent(
                                         actor.login(),

@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 import org.las.log.api.*;
 import org.las.log.identity.bff.BrowserSessionAccess;
+import org.las.log.platform.AdminHistoryPage;
+import org.las.log.platform.AdminHistoryRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,14 +21,17 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class VisitorController {
     private final VisitorAssignmentService service;
+    private final VisitorHistory history;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public VisitorController(
             VisitorAssignmentService service,
+            VisitorHistory history,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
         this.service = service;
+        this.history = history;
         this.browserSession = browserSession;
         this.errors = errors;
     }
@@ -35,6 +40,46 @@ public final class VisitorController {
     public ResponseEntity<ApiResponse<List<VisitorAssignmentService.Capability>>> catalog(
             HttpServletRequest request, Authentication auth) {
         return response(request, service.catalog(browserSession.actor(request, auth)));
+    }
+
+    @GetMapping("/api/v1/admin/visitor-assignments")
+    public ResponseEntity<ApiResponse<AdminHistoryPage<VisitorHistory.Assignment>>> history(
+            @RequestParam(required = false) UUID principalId,
+            @RequestParam(required = false) String capability,
+            @RequestParam(required = false) String scopeType,
+            @RequestParam(required = false) UUID scopeId,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) String term,
+            @RequestParam(required = false) Instant expiresBefore,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor,
+            HttpServletRequest request,
+            Authentication auth) {
+        AdminHistoryRequest.only(
+                request,
+                "principalId",
+                "capability",
+                "scopeType",
+                "scopeId",
+                "state",
+                "term",
+                "expiresBefore",
+                "limit",
+                "cursor");
+        return response(
+                request,
+                history.list(
+                        browserSession.actor(request, auth),
+                        new VisitorHistory.Filter(
+                                principalId,
+                                capability,
+                                scopeType,
+                                scopeId,
+                                state,
+                                term,
+                                expiresBefore),
+                        limit,
+                        cursor));
     }
 
     @GetMapping("/api/v1/admin/visitor-assignments/targets/{id}")
@@ -92,6 +137,13 @@ public final class VisitorController {
                         confirmed(body),
                         text(body, "expectedRevision"),
                         RequestIdFilter.requestId(request)));
+    }
+
+    @GetMapping("/api/v1/admin/visitor-assignments/{id}/revoke-impact")
+    public ResponseEntity<ApiResponse<OperationImpact>> revokeImpact(
+            @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
+        AdminHistoryRequest.only(request);
+        return response(request, service.revokeImpact(browserSession.actor(request, auth), id));
     }
 
     @PostMapping("/api/v1/admin/visitor-assignments/{id}/revoke")

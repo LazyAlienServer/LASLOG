@@ -8,8 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface GatewayMapper
-        extends org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper {
+public interface GatewayMapper {
     boolean hasEndpointInventory(@Param("id") UUID id);
 
     int removeScope(@Param("gateway") UUID gateway, @Param("server") UUID server);

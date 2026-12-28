@@ -13,7 +13,7 @@ async function identity(page: Page) {
 async function inspect(page: Page) {
   await page.getByLabel('已知成员的 LAS LOG 主体引用').fill(target)
   await page.getByRole('button', { name: '检查任免目标' }).click()
-  await expect(page.getByText('已验证 issuer：', { exact: false })).toBeVisible()
+  await expect(page.getByText('已验证目标：', { exact: false })).toBeVisible()
 }
 test('administrator appointment uses exact preview and explicit confirmation without auto execution', async ({ page }) => {
   await identity(page)

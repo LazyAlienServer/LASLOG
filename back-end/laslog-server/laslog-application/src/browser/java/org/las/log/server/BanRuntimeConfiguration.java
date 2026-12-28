@@ -1,9 +1,9 @@
 package org.las.log.server;
 
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.server.infrastructure.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -21,14 +21,16 @@ public class BanRuntimeConfiguration {
     @Bean
     BanService bans(
             BanMapper mapper,
+            org.las.log.gateway.execution.GameExecutionQuery executions,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             BanLifecycle lifecycle,
             BanPolicy policy,
             WhitelistApplicationMapper apps,
             WhitelistReviewMapper reviews,
             ServerMapper servers,
             ServerAuthority authority,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
@@ -36,6 +38,8 @@ public class BanRuntimeConfiguration {
             org.springframework.transaction.PlatformTransactionManager transactions) {
         return new BanService(
                 mapper,
+                executions,
+                metadata,
                 lifecycle,
                 policy,
                 apps,

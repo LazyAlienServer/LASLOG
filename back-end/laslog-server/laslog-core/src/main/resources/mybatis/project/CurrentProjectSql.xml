@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.CurrentProjectSql">
+  <sql id="notExecutingOrSuppressed">
+    NOT ${project}.deletion_executing
+    AND NOT EXISTS (SELECT FROM laslog.project_suppression_roots x WHERE x.project_id=${project}.project_id)
+  </sql>
+  <sql id="fixedManagementJoins">
+        CROSS JOIN LATERAL(SELECT #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=${project}.project_id AND o.principal_id=#{principal}) AS is_owner,
+          #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=${project}.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL) AS is_member,
+          ${project}.suspension_imposed AND (${project}.suspension_until IS NULL OR ${project}.suspension_until&gt;#{at}) AS suspended) relation
+        LEFT JOIN LATERAL(SELECT true AS present,a.expires_at FROM laslog.project_administrator_assignments a WHERE relation.is_member AND a.project_id=${project}.project_id AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})) administrator ON true
+  </sql>
+  <sql id="directManager">relation.is_member AND (relation.is_owner OR COALESCE(administrator.present,false))</sql>
+  <!-- Title and identity visible to a qualified platform administrator; no project-body authority. -->
+  <sql id="storageAdminProjects">
+    SELECT p.project_id,p.name,p.suspension_imposed,p.suspension_until FROM laslog.projects p
+    WHERE <include refid="org.las.log.project.CurrentProjectSql.notExecutingOrSuppressed"><property name="project" value="p"/></include>
+      AND NOT EXISTS (SELECT FROM laslog.project_deletion_tombstones x WHERE x.project_id=p.project_id)
+      <if test="projectId != null">AND p.project_id=#{projectId}</if>
+      <if test="exact != null and kind == 'PROJECT'">AND p.project_id=#{exact}</if>
+  </sql>
+  <sql id="originalMedia">SELECT image_id AS file_id,media_type FROM laslog.project_media_images</sql>
+</mapper>

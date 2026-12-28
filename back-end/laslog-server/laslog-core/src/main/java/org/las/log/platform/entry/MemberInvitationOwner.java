@@ -2,13 +2,21 @@ package org.las.log.platform.entry;
 
 import java.time.Instant;
 import java.util.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformJournal;
 
 /**
  * Owning server operations join the verified invitation transaction; no detached authority or
  * remote I/O.
  */
 public interface MemberInvitationOwner {
+    record Issue(UUID id, UUID issuerId, String kind) {}
+
+    interface Eligibility extends EntrySubjects, PlatformJournal {
+        Issue membershipIssue(UUID id);
+
+        boolean redeemed(UUID invitation, UUID principal);
+    }
+
     record Grant(UUID serverId, Instant expiresAt, String expectedServerRevision) {}
 
     record SealedServer(UUID serverId, Instant expiresAt) {}
@@ -36,16 +44,12 @@ public interface MemberInvitationOwner {
 
     List<Offer> offers(UUID invitation);
 
-    void preflight(
-            EntryActor actor,
-            UUID principal,
-            EntryMapper.Invitation invitation,
-            List<Consent> consents);
+    void preflight(EntryActor actor, UUID principal, Issue invitation, List<Consent> consents);
 
     List<UUID> apply(
             EntryActor actor,
             UUID principal,
-            EntryMapper.Invitation invitation,
+            Issue invitation,
             List<Consent> consents,
             String requestId);
 

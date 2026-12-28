@@ -1,17 +1,18 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.time.TimeAuthority;
 
 /** Current manager scope or platform-only retained post-root evidence, never content history. */
 public final class WorkAuditService {
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final WorkMapper works;
     private final WorkDeletionMapper deletions;
@@ -20,7 +21,7 @@ public final class WorkAuditService {
     private final TimeAuthority time;
 
     public WorkAuditService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkDeletionMapper deletions,
@@ -73,9 +74,9 @@ public final class WorkAuditService {
                 });
     }
 
-    private void authorize(WorkAccess.Context c, UUID work) {
+    private void authorize(ContentAccess.Context c, UUID work) {
         if (works.find(work) == null) {
-            if (!WorkAccess.platform(c) || !audit.retained(work, time.instant())) missing();
+            if (!ContentAccess.platform(c) || !audit.retained(work, time.instant())) missing();
         } else authority.manager(c.caller(), work);
     }
 }

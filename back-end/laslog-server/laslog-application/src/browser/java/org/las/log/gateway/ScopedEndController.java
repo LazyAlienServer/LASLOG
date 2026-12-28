@@ -3,7 +3,7 @@ package org.las.log.gateway;
 import jakarta.servlet.http.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.gateway.human.ScopedEndService;
+import org.las.log.gateway.human.scoped.ScopedEndService;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.identity.session.SecurityStateException;
 import org.springframework.http.*;

@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectTaskMapper">
+    <select id="suppressed" resultType="boolean">SELECT EXISTS(SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=#{project})</select>
+    <select id="progress" resultType="org.las.log.project.ProjectTaskMapper$Progress">
+        SELECT revision,manual,manual_percent,last_activity FROM laslog.project_progress WHERE project_id=#{project}
+    </select>
+    <sql id="stageColumns">stage_id,title,description,position,primary_stage,completed_at</sql>
+    <select id="stages" resultType="org.las.log.project.ProjectTaskMapper$Stage">
+        SELECT <include refid="stageColumns"/> FROM laslog.project_progress_stages
+        WHERE project_id=#{project} ORDER BY position
+    </select>
+    <select id="stage" resultType="org.las.log.project.ProjectTaskMapper$Stage" useCache="false">
+        SELECT <include refid="stageColumns"/> FROM laslog.project_progress_stages
+        WHERE project_id=#{project} AND stage_id=#{stage}
+    </select>
+    <select id="primaryForPage" resultType="org.las.log.project.ProjectTaskMapper$PrimaryRow">
+        SELECT p.project_id,p.project_type,g.last_activity,s.stage_id,s.title,s.completed_at,
+            count(t.task_id) FILTER(WHERE t.stage_id=s.stage_id) AS stage_total,
+            count(t.task_id) FILTER(WHERE t.stage_id=s.stage_id AND t.state='COMPLETED') AS stage_completed,
+            count(t.task_id) AS project_total,count(t.task_id) FILTER(WHERE t.state='COMPLETED') AS project_completed,
+            g.manual,g.manual_percent
+        FROM laslog.projects p JOIN laslog.project_progress g USING(project_id)
+        LEFT JOIN laslog.project_progress_stages s ON s.project_id=p.project_id AND s.primary_stage
+        LEFT JOIN laslog.project_tasks t ON t.project_id=p.project_id
+            AND (p.project_type='ENGINEERING' OR t.stage_id=s.stage_id)
+        WHERE NOT p.deletion_executing
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots r WHERE r.project_id=p.project_id)
+          AND p.project_id IN <foreach collection="projects" item="project" open="(" separator="," close=")">#{project}</foreach>
+        GROUP BY p.project_id,g.project_id,s.project_id,s.stage_id
+    </select>
+    <select id="ongoingForPage" resultType="org.las.log.project.ProjectTaskMapper$Ongoing" useCache="false">
+        SELECT project_id,count(*) AS count FROM laslog.project_tasks WHERE state='IN_PROGRESS'
+        AND project_id IN <foreach collection="projects" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY project_id
+    </select>
+    <select id="totals" resultType="org.las.log.project.ProjectTaskMapper$Totals">
+        SELECT stage_id,count(*) AS total,count(*) FILTER(WHERE state='COMPLETED') AS completed FROM laslog.project_tasks WHERE project_id=#{project}
+        GROUP BY GROUPING SETS ((stage_id),()) HAVING GROUPING(stage_id)=1 OR stage_id IS NOT NULL
+    </select>
+    <sql id="readinessScope">
+        project_id=#{project}<if test="stage != null"> AND stage_id=#{stage}</if>
+    </sql>
+    <select id="ready" resultType="boolean">
+        SELECT
+        <if test="stage != null">
+            EXISTS(SELECT 1 FROM laslog.project_progress_stages WHERE <include refid="readinessScope"/> AND completed_at IS NULL)
+            AND
+        </if>
+        <choose>
+            <when test="soleCompletedTask != null">
+                NOT EXISTS(SELECT 1 FROM laslog.project_tasks WHERE <include refid="readinessScope"/> AND task_id&lt;&gt;#{soleCompletedTask})
+            </when>
+            <otherwise>
+                EXISTS(SELECT 1 FROM laslog.project_tasks WHERE <include refid="readinessScope"/> AND state='COMPLETED')
+                AND NOT EXISTS(SELECT 1 FROM laslog.project_tasks WHERE <include refid="readinessScope"/> AND state&lt;&gt;'COMPLETED')
+            </otherwise>
+        </choose>
+    </select>
+    <update id="advanceProgress">
+        UPDATE laslog.project_progress SET revision=revision+1,last_activity=GREATEST(last_activity,#{activity}::timestamptz)
+        WHERE project_id=#{project}
+    </update>
+    <update id="mode">
+        UPDATE laslog.project_progress SET revision=revision+1,manual=#{manual},manual_percent=#{percent},
+            last_activity=GREATEST(last_activity,#{at}::timestamptz)
+        WHERE project_id=#{project}
+    </update>
+    <insert id="insertStage">
+        INSERT INTO laslog.project_progress_stages(project_id,stage_id,title,description,position,primary_stage,completed_at)
+        VALUES (#{project},#{stage.stageId},#{stage.title},#{stage.description},#{stage.position},#{stage.primary},#{stage.completedAt})
+    </insert>
+    <update id="updateStage">
+        UPDATE laslog.project_progress_stages SET title=#{stage.title},description=#{stage.description},
+            primary_stage=#{stage.primary},completed_at=#{stage.completedAt}
+        WHERE project_id=#{project} AND stage_id=#{stage.stageId}
+    </update>
+    <update id="clearPrimary">
+        UPDATE laslog.project_progress_stages SET primary_stage=false WHERE project_id=#{project} AND primary_stage
+    </update>
+    <update id="moveStage">
+        UPDATE laslog.project_progress_stages SET position=CASE
+            WHEN stage_id=#{stage} THEN #{to} WHEN #{from} &lt; #{to} THEN position-1 ELSE position+1 END
+        WHERE project_id=#{project} AND position BETWEEN LEAST(#{from},#{to}) AND GREATEST(#{from},#{to})
+    </update>
+    <delete id="deleteStage">DELETE FROM laslog.project_progress_stages WHERE project_id=#{project} AND stage_id=#{stage}</delete>
+    <update id="closeStageGap">UPDATE laslog.project_progress_stages SET position=position-1 WHERE project_id=#{project} AND position &gt; #{position}</update>
+
+    <select id="task" resultType="org.las.log.project.ProjectTaskMapper$Task">
+        SELECT task_id,stage_id,creator_id,title,description,priority,state,deadline,participant_cap,
+               completed_at,completed_by,completion_note,created_at,updated_at,revision
+        FROM laslog.project_tasks WHERE project_id=#{project} AND task_id=#{task}
+    </select>
+    <resultMap id="searchRow" type="org.las.log.project.ProjectTaskMapper$SearchRow"><constructor>
+        <arg column="project_id" javaType="java.util.UUID"/>
+        <arg column="task_id" javaType="java.util.UUID"/>
+        <arg column="title" javaType="java.lang.String"/>
+        <arg column="name" javaType="java.lang.String"/>
+        <arg column="state" javaType="java.lang.String"/>
+        <arg column="rank" javaType="_int"/>
+        <arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="authorizedSearchFrom">
+        FROM laslog.projects p JOIN laslog.project_tasks t USING(project_id)
+        <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="t.title"/>
+            <property name="auxiliary" value="p.name"/>
+        </include>
+        WHERE <include refid="org.las.log.project.ProjectReadSql.taskReadable"/>
+    </sql>
+    <select id="searchAuthorized" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT p.project_id,t.task_id,t.title,p.name,t.state,relevance.rank,proof.authority_until
+        <include refid="authorizedSearchFrom"/>
+        ORDER BY relevance.rank,t.updated_at DESC,t.task_id DESC,p.project_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countAuthorizedSearch" resultType="long" useCache="false" flushCache="true">
+        SELECT count(*) <include refid="authorizedSearchFrom"/>
+    </select>
+    <select id="pinSearch" resultType="java.util.UUID" useCache="false" flushCache="true">
+        WITH wanted(project_id,task_id) AS (VALUES
+            <foreach collection="rows" item="row" separator=",">
+                (CAST(#{row.projectId} AS uuid), CAST(#{row.taskId} AS uuid))
+            </foreach>
+        ), parents AS MATERIALIZED (
+            SELECT project_id FROM laslog.projects WHERE project_id IN (SELECT project_id FROM wanted)
+            ORDER BY project_id FOR SHARE
+        )
+        SELECT t.task_id FROM parents p JOIN wanted w USING(project_id)
+        JOIN laslog.project_tasks t USING(project_id,task_id)
+        ORDER BY t.project_id,t.task_id FOR SHARE OF t
+    </select>
+    <sql id="order">
+        <choose>
+            <when test="sort == 'DEADLINE'">deadline ASC NULLS LAST,created_at DESC,task_id,project_id</when>
+            <when test="sort == 'CREATED'">created_at DESC,task_id,project_id</when>
+            <when test="sort == 'UPDATED'">updated_at DESC,task_id,project_id</when>
+            <otherwise>priority,deadline ASC NULLS LAST,created_at DESC,task_id,project_id</otherwise>
+        </choose>
+    </sql>
+    <select id="page" resultType="org.las.log.project.ProjectTaskMapper$ListRow">
+        WITH matched AS MATERIALIZED (
+            SELECT p.project_id,t.task_id,t.stage_id,t.title,t.priority,t.state,t.deadline,t.created_at,t.updated_at,
+                   p.business_status,p.lifecycle
+            FROM laslog.projects p JOIN laslog.project_tasks t USING(project_id)
+            <if test="project == null">
+                <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+                JOIN laslog.project_memberships m ON m.project_id=p.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL
+            </if>
+            WHERE <include refid="org.las.log.project.ProjectReadSql.typedCurrent"/>
+            <choose>
+                <when test="project != null">
+                    AND p.project_id=#{project}
+                    <if test="assigneeMembership != null">
+                        AND t.state IN ('TODO','IN_PROGRESS','BLOCKED') AND EXISTS(
+                            SELECT 1 FROM laslog.project_task_assignments a
+                            WHERE a.project_id=t.project_id AND a.task_id=t.task_id AND a.membership_id=#{assigneeMembership})
+                    </if>
+                    <if test="completedBy != null">AND t.state='COMPLETED' AND t.completed_by=#{completedBy}</if>
+                </when>
+                <otherwise>
+                    AND relation.is_member AND proof.readable
+                    <if test="ownProject != null">AND p.project_id=#{ownProject}</if>
+                    <choose>
+                        <when test="relation == 'CREATED'">AND t.creator_id=#{principal}</when>
+                        <when test="relation == 'COMPLETED_BY_ME'">AND t.state='COMPLETED' AND t.completed_by=#{principal}</when>
+                        <otherwise>
+                            AND EXISTS(SELECT 1 FROM laslog.project_task_assignments a
+                                WHERE a.project_id=t.project_id AND a.task_id=t.task_id AND a.membership_id=m.membership_id)
+                        </otherwise>
+                    </choose>
+                    <if test="!archived">AND p.lifecycle='ACTIVE'</if>
+                    <choose>
+                        <when test="businessStatus != null and businessStatus != 'ALL'">AND p.business_status=#{businessStatus}</when>
+                        <when test="businessStatus == null">
+                            AND (p.business_status IN ('PREPARING','IN_PROGRESS') <if test="archived">OR p.lifecycle='ARCHIVED'</if>)
+                        </when>
+                    </choose>
+                </otherwise>
+            </choose>
+            <if test="state != null">AND t.state=#{state}</if>
+            <if test="priority != null">AND t.priority=#{priority}</if>
+            <if test="stage != null">AND t.stage_id=#{stage}</if>
+            <if test="outstanding">AND t.state&lt;&gt;'COMPLETED'</if>
+            <if test="unassigned">
+                AND NOT EXISTS(SELECT 1 FROM laslog.project_task_assignments a
+                    JOIN laslog.project_memberships m USING(project_id,membership_id)
+                    WHERE a.project_id=t.project_id AND a.task_id=t.task_id AND m.ended_at IS NULL)
+            </if>
+            <if test="ungrouped">AND t.stage_id IS NULL</if>
+            <choose>
+                <when test="due == 'HAS_DEADLINE'">AND t.deadline IS NOT NULL</when>
+                <when test="due == 'NO_DEADLINE'">AND t.deadline IS NULL</when>
+                <when test="due == 'OVERDUE'">AND t.deadline &lt; #{at} AND t.state&lt;&gt;'COMPLETED'</when>
+            </choose>
+            <if test="query != null">AND strpos(lower(t.title),lower(#{query})) &gt; 0</if>
+        ), task_page AS (
+            SELECT * FROM matched ORDER BY <include refid="order"/> LIMIT #{limit} OFFSET #{offset}
+        )
+        SELECT totals.total,w.project_id,w.task_id,w.stage_id,w.title,w.priority,w.state,w.deadline,
+               w.created_at,w.updated_at,w.business_status,w.lifecycle,label.name,s.title AS stage_title,
+               <choose>
+                   <when test="checkAssignment">
+                       EXISTS(SELECT 1 FROM laslog.project_task_assignments a
+                           JOIN laslog.project_memberships member USING(project_id,membership_id)
+                           WHERE a.project_id=w.project_id AND a.task_id=w.task_id
+                             AND member.principal_id=#{principal} AND member.ended_at IS NULL)
+                   </when>
+                   <otherwise>false</otherwise>
+               </choose> AS assigned
+        FROM (SELECT count(*) AS total FROM matched) totals LEFT JOIN task_page w ON true
+        LEFT JOIN laslog.projects label ON label.project_id=w.project_id
+        LEFT JOIN laslog.project_progress_stages s ON s.project_id=w.project_id AND s.stage_id=w.stage_id
+        ORDER BY <include refid="order"/>
+    </select>
+    <select id="taskFacts" resultType="org.las.log.project.ProjectTaskMapper$TaskFacts">
+        SELECT t.creator_id,t.state,t.participant_cap,a.active_count,a.assigned
+        FROM laslog.project_tasks t
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS active_count,COALESCE(bool_or(m.principal_id=#{principal}),false) AS assigned
+            FROM laslog.project_task_assignments a JOIN laslog.project_memberships m USING(project_id,membership_id)
+            WHERE a.project_id=t.project_id AND a.task_id=t.task_id AND m.ended_at IS NULL
+        ) a
+        WHERE t.project_id=#{project} AND t.task_id=#{task}
+    </select>
+    <select id="participantLabels" resultType="org.las.log.project.ProjectTaskMapper$ParticipantLabel">
+        SELECT CASE WHEN NOT privacy.hidden THEN m.principal_id END AS principal_id,
+               CASE WHEN NOT privacy.hidden THEN h.canonical_handle END AS handle,
+               CASE WHEN NOT privacy.hidden THEN f.display_name END AS display_name,
+               NOT privacy.hidden AND avatar.principal_id IS NOT NULL AS has_avatar,
+               m.ended_at IS NULL AS current
+        FROM laslog.project_task_assignments a JOIN laslog.project_memberships m USING(project_id,membership_id)
+        JOIN laslog.platform_principals p USING(principal_id)
+        CROSS JOIN LATERAL (SELECT laslog.profile_is_suppressed(p.principal_id) AS hidden) privacy
+        LEFT JOIN laslog.platform_profiles f USING(principal_id)
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current
+        LEFT JOIN laslog.profile_avatars avatar ON avatar.principal_id=p.principal_id
+        WHERE a.project_id=#{project} AND a.task_id=#{task}
+        ORDER BY m.principal_id,m.membership_id
+    </select>
+    <sql id="eligibleParticipant">
+        f.member AND NOT f.suspended AND NOT p.terminal AND NOT laslog.profile_is_suppressed(p.principal_id)
+        AND laslog.people_ready(p.principal_id)
+    </sql>
+    <select id="assignmentCandidates" resultType="org.las.log.project.ProjectTaskMapper$Candidate">
+        SELECT p.principal_id,h.canonical_handle AS handle,f.display_name,avatar.principal_id IS NOT NULL AS has_avatar
+        FROM laslog.project_memberships m JOIN laslog.platform_principals p USING(principal_id)
+        JOIN laslog.platform_profiles f USING(principal_id)
+        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current
+        LEFT JOIN laslog.profile_avatars avatar ON avatar.principal_id=p.principal_id
+        WHERE m.project_id=#{project} AND m.ended_at IS NULL
+          AND <include refid="eligibleParticipant"/>
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_task_assignments a
+              WHERE a.project_id=m.project_id AND a.task_id=#{task} AND a.membership_id=m.membership_id)
+        <if test="search.prefix != null">
+            AND (h.canonical_handle LIKE #{search.prefix} ESCAPE '!'
+                <if test="!search.handleOnly">OR lower(f.display_name) LIKE #{search.prefix} ESCAPE '!'</if>)
+        </if>
+        <if test="after != null">AND p.principal_id &gt; #{after}</if>
+        ORDER BY p.principal_id LIMIT #{limit}
+    </select>
+    <insert id="insertTask">
+        INSERT INTO laslog.project_tasks(project_id,task_id,stage_id,creator_id,title,description,priority,state,deadline,participant_cap,created_at,updated_at)
+        VALUES (#{project},#{task.taskId},#{task.stageId},#{task.creatorId},#{task.title},#{task.description},#{task.priority},#{task.state},#{task.deadline},#{task.participantCap},#{task.createdAt},#{task.updatedAt})
+    </insert>
+    <update id="updateTask">
+        UPDATE laslog.project_tasks SET stage_id=#{task.stageId},title=#{task.title},description=#{task.description},
+            priority=#{task.priority},state=#{task.state},deadline=#{task.deadline},participant_cap=#{task.participantCap},
+            completed_at=#{task.completedAt},completed_by=#{task.completedBy},completion_note=#{task.completionNote},
+            updated_at=GREATEST(updated_at,#{task.updatedAt}),revision=revision+1
+        WHERE project_id=#{project} AND task_id=#{task.taskId}
+    </update>
+    <update id="reviseTask">
+        UPDATE laslog.project_tasks SET revision=revision+1,updated_at=GREATEST(updated_at,#{edited}::timestamptz)
+        WHERE project_id=#{project} AND task_id=#{task}
+    </update>
+    <update id="reviseDependers">
+        UPDATE laslog.project_tasks t SET revision=revision+1 FROM laslog.project_task_dependencies d
+        WHERE t.project_id=#{project} AND t.project_id=d.project_id AND t.task_id=d.task_id AND d.prerequisite_id=#{task}
+    </update>
+    <delete id="deleteTask">DELETE FROM laslog.project_tasks WHERE project_id=#{project} AND task_id=#{task}</delete>
+    <select id="stageOccupied" resultType="boolean">SELECT EXISTS(SELECT 1 FROM laslog.project_tasks WHERE project_id=#{project} AND stage_id=#{stage})</select>
+    <select id="stageExists" resultType="boolean">SELECT EXISTS(SELECT 1 FROM laslog.project_progress_stages WHERE project_id=#{project} AND stage_id=#{stage})</select>
+
+    <select id="membership" resultType="java.util.UUID">
+        SELECT membership_id FROM laslog.project_memberships WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL
+    </select>
+    <select id="eligibleMembership" resultType="java.util.UUID">
+        SELECT m.membership_id
+        FROM laslog.project_memberships m JOIN laslog.platform_principals p USING(principal_id)
+        JOIN laslog.platform_profiles f USING(principal_id)
+        WHERE m.project_id=#{project} AND m.principal_id=#{principal} AND m.ended_at IS NULL
+          AND <include refid="eligibleParticipant"/>
+    </select>
+    <select id="assignments" resultType="org.las.log.project.ProjectTaskMapper$Assignment">
+        SELECT m.principal_id,m.membership_id,m.ended_at IS NULL,laslog.profile_is_suppressed(m.principal_id)
+        FROM laslog.project_task_assignments a JOIN laslog.project_memberships m USING(project_id,membership_id)
+        WHERE a.project_id=#{project} AND a.task_id=#{task} ORDER BY m.principal_id,m.membership_id
+    </select>
+    <select id="readinessAudience" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT m.principal_id FROM laslog.project_memberships m
+        JOIN laslog.project_owners own USING(project_id,principal_id)
+        JOIN laslog.platform_profiles f USING(principal_id) JOIN laslog.platform_principals p USING(principal_id)
+        WHERE m.project_id=#{project} AND m.ended_at IS NULL AND m.principal_id&lt;&gt;#{actor} AND p.issuer=#{issuer}
+          AND <include refid="eligibleParticipant"/>
+          AND EXISTS(SELECT 1 FROM laslog.observed_sso_access o JOIN laslog.sso_access_epoch_barrier e ON e.issuer=o.issuer
+              WHERE o.issuer=p.issuer AND o.subject=p.subject AND o.decision='ALLOWED' AND NOT o.conflicted
+                AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch)
+        ORDER BY m.principal_id
+    </select>
+    <sql id="eligibleNoticeRecipient">
+        <include refid="org.las.log.project.ProjectTaskMapper.eligibleParticipant"/>
+        AND NOT EXISTS (
+            SELECT 1 FROM laslog.observed_sso_access o JOIN laslog.sso_access_epoch_barrier e USING(issuer)
+            WHERE o.issuer=p.issuer AND o.subject=p.subject AND o.decision='DENIED' AND NOT o.conflicted
+              AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch
+        )
+    </sql>
+    <select id="noticeAudience" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT m.principal_id FROM laslog.project_memberships m
+        JOIN laslog.platform_profiles f USING(principal_id) JOIN laslog.platform_principals p USING(principal_id)
+        WHERE m.project_id=#{project} AND m.ended_at IS NULL AND m.principal_id&lt;&gt;#{actor}
+          AND <include refid="eligibleNoticeRecipient"/>
+          <choose>
+              <when test="assignedTask == null">AND m.principal_id=#{direct}</when>
+              <otherwise>
+                  AND (<if test="direct != null">m.principal_id=#{direct} OR</if>
+                       EXISTS(SELECT 1 FROM laslog.project_task_assignments a
+                             WHERE a.project_id=m.project_id AND a.task_id=#{assignedTask} AND a.membership_id=m.membership_id))
+              </otherwise>
+          </choose>
+        ORDER BY m.principal_id
+    </select>
+    <insert id="assign">INSERT INTO laslog.project_task_assignments VALUES(#{project},#{task},#{membership})</insert>
+    <delete id="unassign">DELETE FROM laslog.project_task_assignments WHERE project_id=#{project} AND task_id=#{task} AND membership_id=#{membership}</delete>
+    <delete id="clearEndedAssignments">
+        DELETE FROM laslog.project_task_assignments a USING laslog.project_memberships m
+        WHERE a.project_id=#{project} AND a.task_id=#{task} AND a.project_id=m.project_id AND a.membership_id=m.membership_id AND m.ended_at IS NOT NULL
+    </delete>
+    <select id="suppressedAuthors" resultType="java.util.UUID">
+        SELECT DISTINCT principal FROM (VALUES (#{creator}::uuid),(#{completer}::uuid)) AS authors(principal)
+        WHERE principal IS NOT NULL AND laslog.profile_is_suppressed(principal)
+    </select>
+
+    <select id="checklist" resultType="org.las.log.project.ProjectTaskMapper$Item">
+        SELECT item_id,label,position,checked FROM laslog.project_task_checklist WHERE project_id=#{project} AND task_id=#{task} ORDER BY position
+    </select>
+    <insert id="insertItem">
+        INSERT INTO laslog.project_task_checklist VALUES(#{project},#{task},#{item.itemId},#{item.label},#{item.position},#{item.checked})
+    </insert>
+    <update id="updateItem">
+        UPDATE laslog.project_task_checklist SET label=#{item.label},checked=#{item.checked}
+        WHERE project_id=#{project} AND task_id=#{task} AND item_id=#{item.itemId}
+    </update>
+    <update id="moveItem">
+        UPDATE laslog.project_task_checklist SET position=CASE
+            WHEN item_id=#{item} THEN #{to} WHEN #{from} &lt; #{to} THEN position-1 ELSE position+1 END
+        WHERE project_id=#{project} AND task_id=#{task} AND position BETWEEN LEAST(#{from},#{to}) AND GREATEST(#{from},#{to})
+    </update>
+    <delete id="deleteItem">DELETE FROM laslog.project_task_checklist WHERE project_id=#{project} AND task_id=#{task} AND item_id=#{item}</delete>
+    <update id="closeItemGap">UPDATE laslog.project_task_checklist SET position=position-1 WHERE project_id=#{project} AND task_id=#{task} AND position &gt; #{position}</update>
+
+    <select id="dependencies" resultType="java.util.UUID">
+        SELECT prerequisite_id FROM laslog.project_task_dependencies WHERE project_id=#{project} AND task_id=#{task} ORDER BY prerequisite_id
+    </select>
+    <select id="edgePage" resultType="org.las.log.project.ProjectTaskMapper$EdgeRow">
+        WITH edges AS MATERIALIZED (
+            <choose>
+                <when test="incoming">
+                    SELECT task_id AS related_id FROM laslog.project_task_dependencies
+                    WHERE project_id=#{project} AND prerequisite_id=#{task}
+                </when>
+                <otherwise>
+                    SELECT prerequisite_id AS related_id FROM laslog.project_task_dependencies
+                    WHERE project_id=#{project} AND task_id=#{task}
+                </otherwise>
+            </choose>
+        ), edge_page AS (
+            SELECT related_id FROM edges ORDER BY related_id LIMIT #{limit} OFFSET #{offset}
+        )
+        SELECT totals.total,t.task_id,t.title,t.state
+        FROM (SELECT count(*) AS total FROM edges) totals LEFT JOIN edge_page e ON true
+        LEFT JOIN laslog.project_tasks t ON t.project_id=#{project} AND t.task_id=e.related_id
+        WHERE EXISTS(SELECT 1 FROM laslog.project_tasks anchor
+                     WHERE anchor.project_id=#{project} AND anchor.task_id=#{task})
+        ORDER BY e.related_id
+    </select>
+    <select id="dependencyCycle" resultType="boolean">
+        WITH RECURSIVE reachable(task_id) AS (
+            SELECT #{prerequisite}::uuid UNION
+            SELECT d.prerequisite_id FROM reachable r JOIN laslog.project_task_dependencies d USING(task_id)
+            WHERE d.project_id=#{project}
+        ) SELECT EXISTS(SELECT 1 FROM reachable WHERE task_id=#{task})
+    </select>
+    <insert id="addDependency">INSERT INTO laslog.project_task_dependencies VALUES(#{project},#{task},#{prerequisite})</insert>
+    <delete id="removeDependency">DELETE FROM laslog.project_task_dependencies WHERE project_id=#{project} AND task_id=#{task} AND prerequisite_id=#{prerequisite}</delete>
+
+    <select id="deletedByCreator" resultType="boolean">
+        SELECT COALESCE((SELECT task_delete_by_creator FROM laslog.project_operations WHERE operation_id=#{operation}),false)
+    </select>
+    <insert id="writeReceipt">
+        INSERT INTO laslog.project_operations(operation_id,actor_id,project_id,target_id,action,outcome,management_version,
+            owner_set_version,accepted_at,retain_until,task_delete_by_creator,notification_recorded)
+        VALUES(#{row.operationId},#{row.actorId},#{row.projectId},#{row.targetId},#{row.action},#{row.outcome},#{row.managementVersion},
+            #{row.ownerSetVersion},#{row.acceptedAt},#{row.retainUntil},#{creator},#{notification})
+    </insert>
+</mapper>

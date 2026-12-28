@@ -28,8 +28,18 @@
     <select id="due" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE state='ACTIVE' AND expires_at&lt;=#{time} ORDER BY server_id,entitlement_id LIMIT #{limit}</select>
     <insert id="insertEntitlement">INSERT INTO laslog.whitelist_entitlements VALUES(#{id},#{principalId},#{serverId},#{applicationId,jdbcType=OTHER},#{source},#{eligibility},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state},#{revision},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
     <update id="end">UPDATE laslog.whitelist_entitlements SET state=#{state},revision=revision+1,ended_at=#{time} WHERE entitlement_id=#{id} AND state='ACTIVE'</update>
-    <select id="rejectionCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.whitelist_applications a WHERE principal_id=#{principal} AND server_id=#{server} AND state='REJECTED' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='REJECTION' AND s.source_id=a.application_id)</select>
-    <select id="removalCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.whitelist_entitlements e WHERE principal_id=#{principal} AND server_id=#{server} AND state='ADMINISTRATIVE_REMOVAL' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='ADMINISTRATIVE_REMOVAL' AND s.source_id=e.entitlement_id)</select>
+    <sql id="rejectionCooldownByServer">
+        SELECT server_id,max(ended_at)+interval '168 hours' AS deadline FROM laslog.whitelist_applications a WHERE principal_id=#{principal} AND state='REJECTED' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='REJECTION' AND s.source_id=a.application_id)
+    </sql>
+    <select id="rejectionCooldown" resultType="java.time.Instant" useCache="false">
+        SELECT deadline FROM (<include refid="rejectionCooldownByServer"/> AND server_id=#{server} GROUP BY server_id) d
+    </select>
+    <sql id="removalCooldownByServer">
+        SELECT server_id,max(ended_at)+interval '168 hours' AS deadline FROM laslog.whitelist_entitlements e WHERE principal_id=#{principal} AND state='ADMINISTRATIVE_REMOVAL' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='ADMINISTRATIVE_REMOVAL' AND s.source_id=e.entitlement_id)
+    </sql>
+    <select id="removalCooldown" resultType="java.time.Instant" useCache="false">
+        SELECT deadline FROM (<include refid="removalCooldownByServer"/> AND server_id=#{server} GROUP BY server_id) d
+    </select>
     <insert id="history">INSERT INTO laslog.whitelist_entitlement_changes VALUES(#{id},#{entitlementId},#{principalId},#{serverId},#{actorKind},#{issuer},#{subject,jdbcType=OTHER},#{action},#{time},#{until})</insert>
     <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
         VALUES(#{id},'SYSTEM',#{issuer},NULL,CASE WHEN #{action}='EXPIRED' THEN 'WHITELIST_ENTITLEMENT_EXPIRED' ELSE 'WHITELIST_ENTITLEMENT_ENDED' END,#{entitlementId},'SUCCEEDED',CASE WHEN #{action}='EXPIRED' THEN 'EXPIRATION' ELSE #{action} END,CAST(#{id} AS text),#{time},#{until})</insert>

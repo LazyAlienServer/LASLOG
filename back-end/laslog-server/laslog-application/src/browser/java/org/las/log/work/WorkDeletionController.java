@@ -1,6 +1,23 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.isPlatformRoute;
+import static org.las.log.api.BrowserRequest.key;
+import static org.las.log.api.BrowserRequest.match;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.text;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserRequest.version;
+import static org.las.log.api.BrowserResponse.created;
+import static org.las.log.api.BrowserResponse.response;
+import static org.las.log.api.BrowserResponse.versioned;
+import static org.las.log.api.RequestIdFilter.requestId;
+import static org.las.log.work.WorkInterventionRequest.intervention;
+import static org.las.log.work.WorkInterventionRequest.interventionFields;
+
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -10,13 +27,15 @@ import tools.jackson.databind.JsonNode;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
+@BrowserAuthorityErrors
 @RestController
-public final class WorkDeletionController extends WorkHttp {
+public final class WorkDeletionController {
+    private final BrowserSessionAccess browserSession;
     private final WorkDeletionService service;
 
     public WorkDeletionController(
             WorkDeletionService service, BrowserSessionAccess browserSession) {
-        super(browserSession);
+        this.browserSession = browserSession;
         this.service = service;
     }
 
@@ -29,18 +48,18 @@ public final class WorkDeletionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "confirmed");
+        fields(body, interventionFields(isPlatformRoute(request)), "version", "confirmed");
         return response(
                 request,
                 service.draft(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkDeletionService.Guard(
                                 version(body, "version"), bool(body, "confirmed")),
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @PostMapping(
@@ -55,25 +74,25 @@ public final class WorkDeletionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "confirmed");
+        fields(body, interventionFields(isPlatformRoute(request)), "version", "confirmed");
         return created(
                 request,
                 service.request(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkDeletionService.Guard(
                                 version(body, "version"), bool(body, "confirmed")),
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @GetMapping("/api/v1/works/{w}/deletion-requests/current")
     ResponseEntity<?> current(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        var result = service.current(actor(request, auth), uuid(w));
+        var result = service.current(browserSession.actor(request, auth), uuid(w));
         return versioned(result, result.revision());
     }
 
@@ -90,11 +109,16 @@ public final class WorkDeletionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "requestVersion", "confirmed");
+        fields(
+                body,
+                interventionFields(isPlatformRoute(request)),
+                "version",
+                "requestVersion",
+                "confirmed");
         return response(
                 request,
                 service.cancel(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         uuid(r),
                         new WorkDeletionService.Cancel(
@@ -104,7 +128,7 @@ public final class WorkDeletionController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @PutMapping(
@@ -117,11 +141,11 @@ public final class WorkDeletionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "version", "requestVersion", "held", "reason", "confirmed");
+        fields(body, "version", "requestVersion", "held", "reason", "confirmed");
         return response(
                 request,
                 service.hold(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         uuid(r),
                         new WorkDeletionService.Hold(

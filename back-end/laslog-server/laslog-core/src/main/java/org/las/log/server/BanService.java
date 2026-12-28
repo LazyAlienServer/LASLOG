@@ -4,14 +4,17 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 
 /** Independent restrictions/appeals;durable game execution is reported separately. */
@@ -52,7 +55,7 @@ public final class BanService {
             List<String> expiredTextFields,
             @com.fasterxml.jackson.annotation.JsonInclude(
                             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                    ServerMapper.Person person) {
+                    ServerPerson person) {
         @Override
         public String toString() {
             return "AppealDetail[REDACTED]";
@@ -65,7 +68,7 @@ public final class BanService {
             String serverRevision,
             boolean selfTarget,
             List<BanDetail> items,
-            ServerMapper.Person person) {}
+            ServerPerson person) {}
 
     public record OwnAppeals(BanDetail ban, Instant cooldownUntil, List<AppealDetail> items) {}
 
@@ -74,14 +77,15 @@ public final class BanService {
     private record Context(EntryActor actor, Facts caller) {}
 
     private final BanMapper mapper;
+    private final GameExecutionQuery executions;
     private final BanLifecycle lifecycle;
     private final BanPolicy policy;
     private final WhitelistApplicationMapper applications;
     private final WhitelistReviewMapper reviews;
     private final ServerMapper servers;
     private final ServerAuthority authority;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
@@ -92,14 +96,16 @@ public final class BanService {
 
     public BanService(
             BanMapper mapper,
+            GameExecutionQuery executions,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             BanLifecycle lifecycle,
             BanPolicy policy,
             WhitelistApplicationMapper applications,
             WhitelistReviewMapper reviews,
             ServerMapper servers,
             ServerAuthority authority,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
@@ -107,6 +113,7 @@ public final class BanService {
             String issuer,
             org.springframework.transaction.PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.lifecycle = lifecycle;
         this.policy = policy;
         this.applications = applications;
@@ -120,7 +127,7 @@ public final class BanService {
         this.passwords = passwords;
         this.clock = clock;
         this.issuer = issuer;
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         auditTx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -142,12 +149,58 @@ public final class BanService {
                                     server,
                                     Long.toString(resource.revision()),
                                     principal.equals(c.caller().id()),
-                                    mapper.history(principal, server).stream()
-                                            .map(this::view)
-                                            .toList(),
+                                    history(principal, server),
                                     servers.people(List.of(principal)).getFirst());
                     management(c, server, "server.ban.manage");
                     return result;
+                });
+    }
+
+    public OperationImpact createImpact(EntryActor actor, UUID server, UUID principal) {
+        return browser(
+                actor,
+                false,
+                true,
+                c -> {
+                    management(c, server, "server.ban.manage");
+                    known(principal);
+                    if (servers.people(List.of(principal)).stream()
+                            .noneMatch(p -> !p.kind().equals("DELETED_USER"))) missing();
+                    self(c, principal);
+                    var row = servers.share(server);
+                    var at = now();
+                    var existing = mapper.storedActive(principal, server);
+                    if (existing != null
+                            && (existing.expiresAt() == null || at.isBefore(existing.expiresAt())))
+                        conflict();
+                    var pending = applications.pending(principal, server);
+                    if (pending != null && pending.revision() == Long.MAX_VALUE) unavailable();
+                    var inspection = authority.inspect(c.caller(), server);
+                    int admitted =
+                            inspection.candidate()
+                                    ? executions.admittedOnServer(server, principal)
+                                    : -1;
+                    management(c, server, "server.ban.manage");
+                    if (!inspection.equals(authority.inspect(c.caller(), server))) conflict();
+                    return new OperationImpact(
+                                    "SERVER_BAN",
+                                    server,
+                                    principal,
+                                    List.of(Long.toString(row.revision())),
+                                    OperationImpact.deadline(at, inspection.until()),
+                                    List.of(
+                                            OperationImpact.change("BLOCK_SERVER_ADMISSION"),
+                                            OperationImpact.change(
+                                                    "REJECT_TARGET_APPLICATION",
+                                                    pending == null ? 0 : 1),
+                                            OperationImpact.preserved("BAN_RETAINS_ENTITLEMENTS"),
+                                            admitted < 0 || admitted > 1000
+                                                    ? OperationImpact.unknown(
+                                                            "ADMITTED_CONNECTIONS")
+                                                    : OperationImpact.change(
+                                                            "ADMITTED_CONNECTIONS", admitted),
+                                            OperationImpact.unknown("GAME_EXECUTION")))
+                            .current(now());
                 });
     }
 
@@ -159,9 +212,7 @@ public final class BanService {
                 c -> {
                     if (servers.share(server) == null) missing();
                     reconcileScope(c.caller().id(), server);
-                    return mapper.history(c.caller().id(), server).stream()
-                            .map(this::view)
-                            .toList();
+                    return history(c.caller().id(), server);
                 });
     }
 
@@ -288,8 +339,7 @@ public final class BanService {
 
     private GameExecutionStatus.Outcome<Created> created(UUID id, boolean repeated) {
         return new GameExecutionStatus.Outcome<>(
-                new Created(id, repeated),
-                GameExecutionStatus.from(mapper.gameExecutionCounts("BAN", id, null)));
+                new Created(id, repeated), GameExecutionStatus.from(executions.forBan(id)));
     }
 
     public GameExecutionStatus executionStatus(
@@ -303,8 +353,7 @@ public final class BanService {
                     if (own) {
                         if (!row.principalId().equals(c.caller().id())) missing();
                     } else management(c, server, "server.ban.manage");
-                    var result =
-                            GameExecutionStatus.from(mapper.gameExecutionCounts("BAN", id, null));
+                    var result = GameExecutionStatus.from(executions.forBan(id));
                     if (!own) management(c, server, "server.ban.manage");
                     return result;
                 });
@@ -357,7 +406,11 @@ public final class BanService {
                     return new OwnAppeals(
                             view(mapper.ban(id)),
                             cooldown != null && now().isBefore(cooldown) ? cooldown : null,
-                            mapper.appeals(id).stream().map(this::view).toList());
+                            text.project(
+                                    "APPEAL",
+                                    mapper.appeals(id),
+                                    BanMapper.Appeal::appealId,
+                                    (appeal, expired) -> view(appeal, null, expired)));
                 });
     }
 
@@ -378,7 +431,7 @@ public final class BanService {
                     if (!row.principalId().equals(c.caller().id())) missing();
                     if (!confirmed) invalid();
                     key(key);
-                    String text = ServerText.text(statement, 2000, true, true);
+                    String text = InputText.text(statement, 2000, true, true);
                     var receipt = mapper.appealReceipt(c.caller().id(), id, key);
                     if (receipt != null) {
                         receipt(receipt, digest(text));
@@ -458,7 +511,7 @@ public final class BanService {
                             mapper.queue(server).stream()
                                     .filter(row -> !row.principalId().equals(c.caller().id()))
                                     .toList();
-                    var people = new HashMap<UUID, ServerMapper.Person>();
+                    var people = new HashMap<UUID, ServerPerson>();
                     if (!rows.isEmpty())
                         for (var person :
                                 servers.people(
@@ -468,9 +521,12 @@ public final class BanService {
                                                 .toList()))
                             people.put(person.principalId(), person);
                     var result =
-                            rows.stream()
-                                    .map(row -> view(row, people.get(row.principalId())))
-                                    .toList();
+                            text.project(
+                                    "APPEAL",
+                                    rows,
+                                    BanMapper.Appeal::appealId,
+                                    (row, expired) ->
+                                            view(row, people.get(row.principalId()), expired));
                     management(c, server, "server.ban_appeal.review");
                     return result;
                 });
@@ -527,7 +583,7 @@ public final class BanService {
                     var row = appeal(server, id);
                     self(c, row.principalId());
                     if (!confirmed) invalid();
-                    String text = note == null ? null : ServerText.text(note, 512, false, false);
+                    String text = note == null ? null : InputText.text(note, 512, false, false);
                     if (note != null && note.length() > 512
                             || decision.equals("REJECT") && text == null) invalid();
                     var ban = ban(server, row.banId());
@@ -690,7 +746,7 @@ public final class BanService {
                         UUID event = BusinessIds.at(time);
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -716,8 +772,16 @@ public final class BanService {
         if (row.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
     }
 
+    private List<BanDetail> history(UUID principal, UUID server) {
+        return text.project(
+                "BAN", mapper.history(principal, server), BanMapper.Ban::banId, this::view);
+    }
+
     private BanDetail view(BanMapper.Ban row) {
-        var expired = text.fields("BAN", row.banId());
+        return view(row, text.fields("BAN", row.banId()));
+    }
+
+    private BanDetail view(BanMapper.Ban row, List<String> expired) {
         return new BanDetail(
                 row.banId(),
                 row.principalId(),
@@ -736,11 +800,10 @@ public final class BanService {
     }
 
     private AppealDetail view(BanMapper.Appeal row) {
-        return view(row, null);
+        return view(row, null, text.fields("APPEAL", row.appealId()));
     }
 
-    private AppealDetail view(BanMapper.Appeal row, ServerMapper.Person person) {
-        var expired = text.fields("APPEAL", row.appealId());
+    private AppealDetail view(BanMapper.Appeal row, ServerPerson person, List<String> expired) {
         return new AppealDetail(
                 row.appealId(),
                 row.banId(),
@@ -759,7 +822,7 @@ public final class BanService {
 
     private static String reason(String text, boolean confirmed) {
         if (!confirmed || text == null || text.length() > 512) invalid();
-        return ServerText.text(text, 512, true, false);
+        return InputText.text(text, 512, true, false);
     }
 
     private static void key(String value) {

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectReadSql">
+    <!-- The project row uses alias p; the caller, platform flags, and instant are bound by the owning read. -->
+    <sql id="proofJoins">
+        <include refid="org.las.log.project.CurrentProjectSql.fixedManagementJoins"><property name="project" value="p"/></include>
+        CROSS JOIN LATERAL(SELECT count(*)&gt;0 AS present,CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS expires_at FROM laslog.visitor_access_assignments v WHERE v.principal_id=#{principal} AND v.scope_type='PROJECT' AND v.scope_id=p.project_id AND v.capability='project.content.read' AND v.state='ACTIVE' AND v.created_at&lt;=#{at} AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})) visitor
+        CROSS JOIN LATERAL(SELECT #{platformAdmin} OR relation.is_owner OR (#{platformMember} AND (p.visibility='MEMBER_VISIBLE' OR relation.is_member)) AS base_read,
+          <include refid="org.las.log.project.CurrentProjectSql.directManager"/> AS member_manage,
+          <include refid="org.las.log.project.CurrentProjectSql.directManager"/> AS profile_update) base
+        CROSS JOIN LATERAL(SELECT (NOT relation.suspended OR relation.is_owner OR #{platformAdmin}) AND (base.base_read OR (p.visitor_admission AND visitor.present)) AS readable,
+          LEAST(CASE WHEN COALESCE(administrator.present,false) THEN administrator.expires_at END,CASE WHEN NOT base.base_read AND p.visitor_admission AND visitor.present THEN visitor.expires_at END) AS authority_until) proof
+    </sql>
+    <sql id="current">
+        <include refid="org.las.log.project.CurrentProjectSql.notExecutingOrSuppressed"><property name="project" value="p"/></include>
+    </sql>
+    <sql id="currentReadable">
+        proof.readable AND <include refid="org.las.log.project.ProjectReadSql.current"/>
+    </sql>
+    <sql id="typedCurrent">
+        p.project_type IS NOT NULL AND <include refid="org.las.log.project.ProjectReadSql.current"/>
+    </sql>
+    <sql id="typedReadable">
+        <include refid="org.las.log.project.ProjectReadSql.typedCurrent"/> AND proof.readable
+    </sql>
+    <sql id="taskReadable">
+        <include refid="org.las.log.project.ProjectReadSql.typedReadable"/> AND relation.is_member
+    </sql>
+    <sql id="stageReadable">p.project_type='ENGINEERING' AND <include refid="org.las.log.project.ProjectReadSql.currentReadable"/></sql>
+    <sql id="milestoneReadable">p.project_type='LONG_TERM' AND <include refid="org.las.log.project.ProjectReadSql.currentReadable"/></sql>
+</mapper>

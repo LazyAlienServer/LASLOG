@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.work.WorkStorageReadSql">
+  <!-- Rows visible to a qualified platform administrator, with at most one row per active object. -->
+  <sql id="inventory">
+    SELECT 'WORK' AS kind,w.work_id AS id,w.title AS title,w.project_id,
+           NULL::timestamptz AS authority_until,c.file_id,c.size,
+           f.image_media_type IN ('image/jpeg','image/png','image/webp','image/gif') AS image
+    FROM laslog.works w
+    LEFT JOIN projects j USING(project_id)
+    LEFT JOIN laslog.content_files c ON c.owner_kind='WORK' AND c.owner_id=w.work_id AND c.state='ACTIVE'
+    LEFT JOIN laslog.work_files f ON f.work_id=w.work_id AND f.file_id=c.file_id
+    WHERE (w.project_id IS NULL OR j.project_id IS NOT NULL)
+      AND NOT EXISTS (SELECT FROM laslog.work_suppression_roots x WHERE x.work_id=w.work_id)
+      AND NOT EXISTS (SELECT FROM laslog.work_deletion_tombstones x WHERE x.work_id=w.work_id)
+      AND NOT EXISTS (SELECT FROM laslog.work_deletion_requests x WHERE x.work_id=w.work_id AND x.state='EXECUTING')
+      AND (w.owner_principal_id IS NULL OR (NOT laslog.profile_is_suppressed(w.owner_principal_id)
+        AND NOT EXISTS (SELECT FROM laslog.work_principal_purge_requests x
+                        WHERE x.principal_id=w.owner_principal_id AND NOT x.completed)))
+      AND (c.file_id IS NULL OR f.file_id IS NOT NULL)
+      <if test="projectId != null">AND w.project_id=#{projectId}</if>
+      <if test="exact != null and kind == 'PROJECT'">AND w.project_id=#{exact}</if>
+      <if test="exact != null and kind == 'WORK'">AND w.work_id=#{exact}</if>
+      <if test="search != null and kind != 'PROJECT'">AND strpos(lower(w.title),lower(#{search})) &gt; 0</if>
+  </sql>
+  <sql id="originalMedia">SELECT file_id,image_media_type AS media_type FROM laslog.work_files</sql>
+</mapper>

@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import org.gradle.language.jvm.tasks.ProcessResources
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 import org.springframework.boot.gradle.tasks.run.BootRun
 
@@ -36,6 +37,13 @@ val browser = sourceSets.create("browser") {
     compileClasspath += adapters.runtimeClasspath
     runtimeClasspath += adapters.runtimeClasspath
 }
+val browserBuildVersion = project.version.toString()
+tasks.named<ProcessResources>(browser.processResourcesTaskName) {
+    inputs.property("laslogBuildVersion", browserBuildVersion)
+    filesMatching("META-INF/laslog-operations-version.txt") {
+        expand("laslogBuildVersion" to browserBuildVersion)
+    }
+}
 val ssoSdkProbe = sourceSets.create("ssoSdkProbe") {
     compileClasspath += configurations[adapters.runtimeClasspathConfigurationName]
 }
@@ -56,9 +64,9 @@ tasks.register("verifySsoStarterDependency") {
             digest == "453cae09ecae9a309a053d0f416824112b573e050766f85da78d469459ecbc21") {
             "Starter version/bytes do not match the reviewed SSO release"
         }
-        val expected = mapOf("org.springframework.boot" to "4.1.1",
-            "org.springframework.security" to "7.1.1", "org.springframework" to "7.0.9",
-            "org.apache.tomcat.embed" to "11.0.26", "tools.jackson.core" to "3.1.7",
+        val expected = mapOf("org.springframework.boot" to "4.1.3",
+            "org.springframework.security" to "7.1.3", "org.springframework" to "7.0.11",
+            "org.apache.tomcat.embed" to "11.0.30", "tools.jackson.core" to "3.1.8",
             "org.apache.logging.log4j" to "2.25.5")
         for (configuration in listOf(sdkGraph, configurations.runtimeClasspath.get())) {
             configuration.resolvedConfiguration.resolvedArtifacts.forEach { artifact ->

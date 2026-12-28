@@ -6,14 +6,15 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationRequest;
-import org.las.log.authorization.PlatformAuthority;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.GatewayServiceIdentity;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerAuthority;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.*;
@@ -49,7 +50,7 @@ public final class NetworkSourceService {
     private final GatewayServiceIdentity machines;
     private final NetworkSourceProperties policy;
     private final TokenSnapshotCipher cipher;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -57,14 +58,14 @@ public final class NetworkSourceService {
     private final TimeAuthority time;
     private final String issuer;
     private final TransactionTemplate denial;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
 
     public NetworkSourceService(
             NetworkSourceMapper mapper,
             GatewayLoginMapper login,
             GatewayServiceIdentity machines,
             NetworkSourceProperties policy,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
@@ -72,7 +73,7 @@ public final class NetworkSourceService {
             TimeAuthority time,
             String issuer,
             PlatformTransactionManager transactions,
-            AuthorizationFactsMapper facts) {
+            AuthorizationSubjects facts) {
         policy.validate();
         this.mapper = mapper;
         this.login = login;
@@ -278,7 +279,7 @@ public final class NetworkSourceService {
         Instant until = at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
         required(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(at),
                                 actor.issuer(),
                                 actor.subject(),

@@ -27,6 +27,7 @@ V45新增端点清单、身份、不可变最小绑定归因及准入端点key�
 | `GET /api/v1/gateway/endpoints` | 当前Bearer网关的`{revision,endpoints}`，无他网关selector。 |
 | `PUT /api/v1/gateway/endpoints` | `{expectedRevision,endpoints:[{serverName,address,port}]}`完整当前清单，精确版本CAS；旧／迟到清单412，重名／类型错400，不接受binding字段。 |
 | `GET /api/v1/admin/gateways/{id}/endpoints` | 当前平台管理员读清单，私有地址不向参与者披露。 |
+| `GET /api/v1/admin/servers/{id}/gateway-bindings` | 同网关清单的当前平台管理员权限；只读确切、未受抑制的服务器，不接收查询参数。返回活动网关下前 100 条保留绑定，只含网关引用及名称、端点名称、上报状态和版本；`hasMore` 仅表示授权结果超出此窗口，不返回总数、地址、凭据、实时状态或拒绝范围的数据。 |
 | `PUT /api/v1/admin/gateways/{id}/endpoints/{name}/binding` | `{serverId:UUID|null,reason,confirmed}`＋强`If-Match: "vN"`，当前管理员／原login近期密码／真实ACTIVE目标／绑定要求present／必需audit-history／最终版本与写入检查。可解绑absent；旧版本412、缺版本428。 |
 | `POST /api/v1/gateway/connections/{id}/admissions` | `{transferId,transferSequence,targetServerName,endpointRevision}`；Bearer推导网关，当前绑定解析业务UUID。响应echo确切name／revision及解析targetServerId和既有decision／floor／deadline。 |
 

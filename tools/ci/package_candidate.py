@@ -19,6 +19,8 @@ from prepare_sso_sdk import ARTIFACT, ARTIFACT_SHA256, VERSION as SDK_VERSION
 ROOT = Path(__file__).resolve().parents[2]
 GRADLE = ROOT / 'back-end/laslog-server/build.gradle.kts'
 MIGRATION_LOCATION = 'db/migration/'
+LAUNCHER = 'org.las.log.LasLogApplication'
+OFFLINE_FLAG = b'--offline-community-upgrade'
 MIGRATION_SOURCES = GRADLE.parent / 'laslog-core/src/main/resources' / MIGRATION_LOCATION
 MIGRATION = re.compile(r'V([1-9][0-9]*)__[^/]+\.sql')
 NUMBER = r'(?:0|[1-9][0-9]*)'
@@ -27,9 +29,12 @@ SHA = r'[0-9a-f]{64}'
 DEPLOYMENT = ('deploy/laslog.py', 'deploy/website.py', 'deploy/configure.toml',
               'deploy/compose.yml', 'deploy/Dockerfile',
               'deploy/Dockerfile.dockerignore', 'deploy/nginx.conf.example',
-              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example')
+              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example',
+              'tools/community-preflight/fixed-project-policy-review.py',
+              'tools/community-preflight/work-credit-v103.sql')
 VERSIONED_TOOLS = ('deploy/laslog.py', 'deploy/database/laslog_db.py',
-                   'deploy/Dockerfile', 'deploy/Dockerfile.dockerignore')
+                   'deploy/Dockerfile', 'deploy/Dockerfile.dockerignore',
+                   'tools/community-preflight/fixed-project-policy-review.py')
 
 
 def require(condition, message):
@@ -78,6 +83,9 @@ def guide_sources(version):
         **{f'guide/{name}.md': operations / f'{name}.md' for name in
            ('configuration', 'recovery', 'independent-browser-sessions', 'runbook', 'monitoring')},
         'guide/browser-sessions.en.md': ROOT / 'docs/operations/independent-browser-sessions.md',
+        **{f'guide/{name}{suffix}.md': ROOT / folder / f'{name}.md'
+           for name in ('project-governance-impact', 'work-credit-impact')
+           for suffix, folder in (('', 'docs/zh-CN/operations'), ('.en', 'docs/operations'))},
         'guide/gateway.md': ROOT / 'docs/zh-CN/gateway/register-and-bind.md',
     }
 
@@ -165,6 +173,70 @@ def render_tool(source, version):
     return text.replace(b'@LASLOG_VERSION@', version.encode('ascii')).replace(b'@SDK_VERSION@', SDK_VERSION.encode('ascii'))
 
 
+def _verify_launcher_class(data):
+    # JVM constant-pool entries are tagged; an exact Utf8 value is not a substring of a lookalike flag.
+    malformed = 'Invalid LASLOG launcher class file'
+    require(len(data) >= 10 and data.startswith(b'\xca\xfe\xba\xbe'), malformed)
+    name = LAUNCHER.replace('.', '/').encode('ascii')
+    widths = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4,
+              12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
+    count = int.from_bytes(data[8:10], 'big')
+    index, offset = 1, 10
+    names, classes = set(), {}
+    has_flag = False
+    while index < count:
+        require(offset < len(data), malformed)
+        tag = data[offset]
+        offset += 1
+        if tag == 1:  # CONSTANT_Utf8
+            require(offset + 2 <= len(data), malformed)
+            width = int.from_bytes(data[offset:offset + 2], 'big')
+            offset += 2
+            end = offset + width
+            require(end <= len(data), malformed)
+            if data.startswith(name, offset, end) and width == len(name):
+                names.add(index)
+            has_flag |= width == len(OFFLINE_FLAG) and data.startswith(OFFLINE_FLAG, offset, end)
+        else:
+            require(tag in widths, malformed)
+            end = offset + widths[tag]
+            require(end <= len(data), malformed)
+            if tag == 7:  # CONSTANT_Class
+                classes[index] = int.from_bytes(data[offset:end], 'big')
+            if tag in (5, 6):  # Long and double occupy two constant-pool slots.
+                index += 1
+                require(index < count, malformed)
+        index += 1
+        offset = end
+    require(offset + 8 <= len(data), malformed)
+    this_class = int.from_bytes(data[offset + 2:offset + 4], 'big')
+    require(classes.get(this_class) in names, 'Unexpected LASLOG launcher class name')
+    require(has_flag, 'Application launcher is missing the exact offline upgrade flag')
+
+
+def _verify_offline_entry(jar):
+    path = 'BOOT-INF/classes/' + LAUNCHER.replace('.', '/') + '.class'
+    launcher = [member for member in jar.infolist() if member.filename == path]
+    require(len(launcher) == 1, 'Expected one LASLOG launcher class')
+    manifest = [member for member in jar.infolist() if member.filename.upper() == 'META-INF/MANIFEST.MF']
+    require(len(manifest) == 1 and manifest[0].filename == 'META-INF/MANIFEST.MF',
+            'Expected one canonical application JAR manifest')
+    headers = []
+    for line in jar.read(manifest[0]).splitlines():
+        if line.startswith(b' '):
+            require(headers and headers[-1], 'Invalid application JAR manifest continuation')
+            headers[-1] += line[1:]
+        else:
+            headers.append(line)
+    main_end = headers.index(b'') if b'' in headers else len(headers)
+    start_classes = [(index, value) for index, line in enumerate(headers)
+                     for key, _, value in (line.partition(b':'),) if key.lower() == b'start-class']
+    require(len(start_classes) == 1 and start_classes[0][0] < main_end
+            and start_classes[0][1] == b' ' + LAUNCHER.encode('ascii'),
+            'Expected one LASLOG Start-Class in the application JAR manifest')
+    _verify_launcher_class(jar.read(launcher[0]))
+
+
 def package(backend, frontend, output, receipt):
     checkout(receipt)
     version = receipt['version']
@@ -179,6 +251,7 @@ def package(backend, frontend, output, receipt):
             with jar.open(core_entry) as embedded:
                 require(digest(embedded) == jar_hashes[core], 'Executable contains a different core JAR')
             if executable == app:
+                _verify_offline_entry(jar)
                 with jar.open(f'BOOT-INF/lib/{ARTIFACT}-{SDK_VERSION}.jar') as starter:
                     require(digest(starter) == ARTIFACT_SHA256, 'Unreviewed Starter in executable JAR')
     files = {f'backend/{name}': backend / name for name in (app, core, host)}
@@ -270,6 +343,9 @@ def verify_zips(output, receipt):
         for relative in VERSIONED_TOOLS:
             require(full.read(relative) == render_tool(ROOT / relative, version),
                     'Distribution tools do not match the release and SDK versions')
+        credit_review = 'tools/community-preflight/work-credit-v103.sql'
+        require(full.read(credit_review) == (ROOT / credit_review).read_bytes(),
+                'V103 attribution review differs from the candidate source')
         with full.open(f'backend/{core}') as member, ZipFile(member) as tested_core:
             schema = embedded.get('schemaVersion')
             require(type(schema) is int and schema == schema_version(tested_core),
@@ -338,7 +414,19 @@ def verify_distribution(release):
                               encoding='utf-8', capture_output=True)
     require(rejected.returncode == 1 and not rejected.stdout and rejected.stderr.strip()
             and 'Traceback' not in rejected.stderr, 'LASLOG did not safely reject a newer configuration version')
-    print('LASLOG configuration description and standalone migration options verified.')
+    for tool in ('laslog.py', 'website.py'):
+        stage = [*python, f'deploy/{tool}', 'upgrade-stage']
+        usage = subprocess.check_output([*stage, '--help'], cwd=release, encoding='utf-8')
+        require('--target {93,94,102,105}' in usage and '--approval-stdin' in usage,
+                'The extracted upgrade command does not offer the fixed offline hops')
+        options = ('--psql', '/psql', '--service-file', '/profiles', '--storage', '/volume',
+                   '--ledger-id', '00000000-0000-0000-0000-000000000001') if tool == 'laslog.py' else ()
+        for extra in (('--target', '103'), ('--target', '105', '--repair')):
+            result = subprocess.run([*stage, *options, *extra], cwd=release, stdin=subprocess.DEVNULL,
+                                    capture_output=True)
+            require(result.returncode == 2 and not result.stdout and b'Traceback' not in result.stderr,
+                    'The extracted upgrade command did not reject an unsupported invocation')
+    print('LASLOG configuration description, standalone migration options and offline upgrade CLI verified.')
 
 
 def verify_image(output, version, jar_digest):

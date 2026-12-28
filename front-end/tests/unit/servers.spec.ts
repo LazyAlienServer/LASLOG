@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changeServerRole, decodeManagedServers, decodeServerDetail, decodeServerRole, editServer, normalizeServerLinks, normalizeServerText, safeServerUrl } from '../../app/utils/servers'
-import { managedFixture, principalId, roleFixture, serverFixture } from '../fixtures/servers'
+import { changeServerRole, decodeManagedServers, decodeServerDetail, decodeServerRole, editServer, fetchServerPresentation, normalizeConnectionAddress, normalizeServerDisplayFields, normalizeServerLinks, normalizeServerText, safeServerUrl } from '../../app/utils/servers'
+import { managedFixture, principalId, roleFixture, serverFixture, serverId } from '../fixtures/servers'
 afterEach(() => vi.unstubAllGlobals())
 describe('actual managed-server wire contract', () => {
   it('keeps inherited and scoped list sources distinct and strips arbitrary allow metadata', () => {
@@ -35,6 +35,35 @@ describe('actual managed-server wire contract', () => {
     expect(normalizeServerLinks([{ label: '  Docs  ', url: 'https://example.org/docs' }])).toEqual([{ label: 'Docs', url: 'https://example.org/docs' }])
     expect(normalizeServerLinks([])).toEqual([])
     expect(() => normalizeServerLinks(Array.from({ length: 21 }, () => ({ label: 'Docs', url: 'https://example.org' })))).toThrow()
+  })
+  it('distinguishes player address inheritance from blank, malformed or ambiguous addresses', () => {
+    expect(normalizeConnectionAddress(null)).toBeNull()
+    expect(normalizeConnectionAddress(' play.example.net:65535 ')).toBe('play.example.net:65535')
+    expect(normalizeConnectionAddress('[2001:db8::1]:25566')).toBe('[2001:db8::1]:25566')
+    expect(normalizeConnectionAddress('192.0.2.1')).toBe('192.0.2.1')
+    for (const value of ['', ' ', 'https://play.example.net', '[fe80::1%eth0]', '2001:db8::1', '192.0.002.1',
+      '127.1', 'play.example.net:0', 'play.example.net:65536', `${'a'.repeat(64)}.net`]) {
+      expect(() => normalizeConnectionAddress(value)).toThrow()
+    }
+  })
+  it('preserves ordered display text without accepting duplicate or multi-line labels', () => {
+    const fields = [{ label: ' Version ', value: ' 1.21 ' }, { label: 'Notes', value: '<b>literal</b>' }]
+    expect(normalizeServerDisplayFields(fields)).toEqual([{ label: 'Version', value: '1.21' }, fields[1]])
+    expect(() => normalizeServerDisplayFields([...fields, { label: 'version', value: 'different value' }])).toThrow()
+    expect(() => normalizeServerDisplayFields([{ label: 'new\u2028line', value: 'two lines' }])).toThrow()
+    expect(() => normalizeServerDisplayFields(Array.from({ length: 7 }, (_, index) => ({ label: `${index}`, value: 'v' })))).toThrow()
+  })
+  it('does not read another server representation or retain unexpected endpoint fields', async () => {
+    const signal = new AbortController().signal
+    const data = { serverId, name: 'Managed', summary: null, intake: 'OPEN', links: [], connectionAddress: null, displayFields: [] }
+    const envelope = (patch: object) => Response.json({ data: { ...data, ...patch } })
+    const fetcher = vi.fn().mockResolvedValueOnce(envelope({ internalHost: 'private.example.net' }))
+      .mockResolvedValueOnce(envelope({ serverId: principalId }))
+      .mockResolvedValueOnce(envelope({ connectionAddress: 'https://private.example.net' }))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(fetchServerPresentation(serverId, signal)).resolves.toEqual(data)
+    await expect(fetchServerPresentation(serverId, signal)).rejects.toMatchObject({ kind: 'invalid-response' })
+    await expect(fetchServerPresentation(serverId, signal)).rejects.toMatchObject({ kind: 'invalid-response' })
   })
   it('requires actual role references and known terminal states', () => {
     expect(decodeServerRole(roleFixture('MEMBERSHIP_REMOVAL')).state).toBe('MEMBERSHIP_REMOVAL')

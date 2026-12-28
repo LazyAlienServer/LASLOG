@@ -1,8 +1,9 @@
 package org.las.log.server;
 
 import java.util.*;
+import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.platform.visitor.*;
 import org.las.log.server.infrastructure.ServerMapper;
 
@@ -39,6 +40,73 @@ public final class ServerParticipationPolicy {
                                 serverId,
                                 "server.access.qualify")
                         .candidate();
+    }
+
+    /** Same ordered shared locks and final suppression check as resolve/recheck. */
+    List<ServerMapper.Row> memberDirectory(Facts subject, List<ServerMapper.Row> candidates) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive()
+                || !subject.entered()
+                || subject.terminal()
+                || subject.suspended()
+                || !subject.member())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if (candidates.isEmpty()) return List.of();
+        var ids = candidates.stream().map(ServerMapper.Row::id).toList();
+        var current = servers.shareActiveRows(ids);
+        if (!current.isEmpty()
+                && !current.equals(
+                        servers.shareActiveRows(
+                                current.stream().map(ServerMapper.Row::id).toList())))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        return current;
+    }
+
+    <T> T visitorDirectory(
+            Facts subject,
+            List<ServerMapper.Row> candidates,
+            Function<List<ServerMapper.Row>, T> query) {
+        if (candidates.isEmpty()) return query.apply(List.of());
+        // Discovery is UUID-ordered and the directory consumes its entire bounded page.
+        var initial =
+                servers.shareOrderedRows(candidates.stream().map(ServerMapper.Row::id).toList());
+        var active = initial.stream().filter(row -> row.state().equals("ACTIVE")).toList();
+        return visitors.withServerQualifications(
+                subject.id(),
+                active.stream().map(ServerMapper.Row::id).toList(),
+                eligible -> {
+                    var qualified =
+                            active.stream().filter(row -> eligible.contains(row.id())).toList();
+                    T result = query.apply(qualified);
+                    if (!qualified.isEmpty()
+                            && !qualified.equals(
+                                    servers.shareOrderedRows(
+                                            qualified.stream().map(ServerMapper.Row::id).toList())))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return result;
+                });
+    }
+
+    /**
+     * Batch member locks in directory order, including archived candidates for manager fallback.
+     */
+    public Set<UUID> memberActivityScopes(Facts subject, List<UUID> candidates) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive()
+                || !subject.entered()
+                || subject.terminal()
+                || subject.suspended()
+                || !subject.member())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if (candidates.isEmpty()) return Set.of();
+        var current = servers.shareOrderedRows(candidates);
+        if (current.isEmpty()) return Set.of();
+        if (!current.equals(
+                servers.shareOrderedRows(current.stream().map(ServerMapper.Row::id).toList())))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        var active = new HashSet<UUID>();
+        for (var row : current) if ("ACTIVE".equals(row.state())) active.add(row.id());
+        return active;
     }
 
     public Proof resolve(Facts subject, UUID serverId) {

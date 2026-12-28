@@ -9,11 +9,21 @@
     </constructor></resultMap>
     <resultMap id="communityName" type="org.las.log.platform.profile.infrastructure.ProfileMapper$CommunityName"><constructor>
         <arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/>
+        <arg column="member" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="referenceName" type="org.las.log.platform.profile.infrastructure.ProfileMapper$ReferenceName"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/>
     </constructor></resultMap>
     <resultMap id="directoryRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$DirectoryRow"><constructor>
         <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
         <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
         <arg column="administrator" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="numberedDirectoryRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$NumberedDirectoryRow"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
+        <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
+        <arg column="administrator" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
+        <arg column="total" javaType="_long"/>
     </constructor></resultMap>
     <resultMap id="governanceRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$GovernanceRow"><constructor>
         <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
@@ -40,14 +50,21 @@
         NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
         AND laslog.people_ready(p.principal_id)
     </sql>
-    <sql id="directoryFilters">
-        <if test="filter.kind == 'MEMBER'">AND p.member</if>
-        <if test="filter.kind == 'VISITOR'">AND NOT p.member</if>
-        <if test="filter.pattern != null">
-            AND (h.canonical_handle LIKE #{filter.pattern} ESCAPE '!'
-                <if test="!filter.handleOnly">OR lower(p.display_name) LIKE lower(#{filter.pattern}) ESCAPE '!'</if>)
+    <sql id="directorySearchFilters">
+        <if test="${prefix}kind == 'MEMBER'">AND p.member</if>
+        <if test="${prefix}kind == 'VISITOR'">AND NOT p.member</if>
+        <if test="${prefix}pattern != null">
+            AND (h.canonical_handle LIKE #{${prefix}pattern} ESCAPE '!'
+                <if test="!${prefix}handleOnly">OR lower(p.display_name) LIKE lower(#{${prefix}pattern}) ESCAPE '!'</if>)
         </if>
+    </sql>
+    <sql id="directoryFilters">
+        <include refid="directorySearchFilters"><property name="prefix" value="filter."/></include>
         <if test="filter.after != null">AND p.principal_id &gt; #{filter.after}</if>
+    </sql>
+    <sql id="numberedDirectoryOrder">
+        <if test="byName">lower(v.display_name) NULLS LAST,</if>
+        v.handle, v.principal_id
     </sql>
     <select id="shareCallerProfile" resultMap="org.las.log.platform.entry.infrastructure.EntryMapper.profile" useCache="false">
         SELECT principal_id,entered_at,member,suspended,revision FROM laslog.platform_profiles
@@ -62,12 +79,82 @@
         <include refid="directoryFilters"/>
         ORDER BY p.principal_id LIMIT #{filter.limit}
     </select>
+    <select id="numberedCommunity" resultMap="numberedDirectoryRow" useCache="false">
+        WITH visible AS MATERIALIZED (
+            SELECT p.principal_id,h.canonical_handle AS handle,p.display_name,p.member
+            <include refid="communityFrom"/>
+            WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>
+            <include refid="directorySearchFilters"><property name="prefix" value=""/></include>
+        ), paged AS (
+            SELECT v.* FROM visible v
+            ORDER BY <include refid="numberedDirectoryOrder"/>
+            LIMIT #{limit} OFFSET #{offset}
+        )
+        SELECT v.principal_id,v.handle,v.display_name,COALESCE(v.member,false) AS member,
+               (COALESCE(a.active,false) AND COALESCE(v.member,false)) AS administrator,
+               EXISTS (SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=v.principal_id) AS has_avatar,
+               totals.total
+        FROM (SELECT count(*) AS total FROM visible) totals
+        LEFT JOIN paged v ON true
+        LEFT JOIN laslog.platform_administrators a ON a.principal_id=v.principal_id
+        ORDER BY <include refid="numberedDirectoryOrder"/>
+    </select>
+    <resultMap id="searchMember" type="org.las.log.platform.profile.infrastructure.ProfileMapper$SearchRow">
+        <constructor>
+            <arg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="handle" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="game_name" javaType="java.lang.String"/>
+            <arg column="has_avatar" javaType="_boolean"/>
+            <arg column="rank" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <sql id="memberSearchFrom">
+        <include refid="communityFrom"/>
+        <include refid="org.las.log.gateway.binding.infrastructure.MinecraftDisplayMapper.defaultVisibleName">
+            <property name="principal" value="p.principal_id"/>
+        </include>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="coalesce(p.display_name, '@' || h.canonical_handle)"/>
+            <property name="auxiliary" value="concat_ws(' ', '@' || h.canonical_handle, default_name.game_name)"/>
+        </include>
+        WHERE i.issuer=#{issuer} AND p.member AND <include refid="communityTarget"/>
+    </sql>
+    <select id="searchMembers" resultMap="searchMember" useCache="false" flushCache="true">
+        SELECT p.principal_id, h.canonical_handle AS handle, p.display_name, default_name.game_name,
+               EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) AS has_avatar,
+               relevance.rank
+        <include refid="memberSearchFrom"/>
+        ORDER BY relevance.rank, h.canonical_handle, p.principal_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countMemberSearch" resultType="long" useCache="false" flushCache="true">
+        SELECT count(*) <include refid="memberSearchFrom"/>
+    </select>
     <select id="communityNames" resultMap="communityName" useCache="false" flushCache="true">
-        SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name
+        SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name,p.member,
+            <choose>
+                <when test="withAvatar">EXISTS (SELECT 1 FROM laslog.profile_avatars v WHERE v.principal_id=p.principal_id)</when>
+                <otherwise>false</otherwise>
+            </choose> AS has_avatar
         <include refid="communityFrom"/>
         WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>
             AND p.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY p.principal_id FOR SHARE OF p SKIP LOCKED
+    </select>
+    <select id="shareCommunityTarget" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT p.principal_id
+        <include refid="communityFrom"/>
+        WHERE p.principal_id=#{id} AND i.issuer=#{issuer} AND <include refid="communityTarget"/>
+        FOR SHARE OF p
+    </select>
+
+    <select id="referenceNames" resultMap="referenceName" useCache="false" flushCache="true">
+        SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name
+        <include refid="communityFrom"/>
+        WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>
+            AND p.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY p.principal_id FOR SHARE OF p
     </select>
     <select id="communityDetail" resultMap="detail" useCache="false">
         SELECT <include refid="directoryFields"/>,p.bio,q.qq
@@ -80,12 +167,27 @@
             <otherwise>AND h.issuer=#{issuer} AND h.canonical_handle=#{handle}</otherwise>
         </choose>
     </select>
+    <resultMap id="population" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Population"><constructor>
+        <arg column="members" javaType="_long"/><arg column="visitors" javaType="_long"/>
+    </constructor></resultMap>
+    <sql id="governancePeopleVisible">
+        NOT i.terminal
+        AND NOT EXISTS (SELECT 1 FROM laslog.project_trusted_deleted_subjects d
+                        WHERE d.issuer=i.issuer AND d.subject=i.subject)
+        AND NOT EXISTS (SELECT 1 FROM laslog.personal_work_suppression_roots r
+                        WHERE r.principal_id=p.principal_id)
+    </sql>
+    <select id="governancePopulation" resultMap="population" useCache="false">
+        SELECT count(*) FILTER (WHERE p.member) members, count(*) FILTER (WHERE NOT p.member) visitors
+        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        WHERE i.issuer=#{issuer} AND <include refid="governancePeopleVisible"/>
+    </select>
     <select id="governance" resultMap="governanceRow" useCache="false">
         SELECT <include refid="directoryFields"/>,p.suspended,laslog.people_ready(p.principal_id) AS ready
         FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
         LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
         LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
-        WHERE i.issuer=#{filter.issuer} AND NOT laslog.profile_is_suppressed(p.principal_id)
+        WHERE i.issuer=#{filter.issuer} AND <include refid="governancePeopleVisible"/>
         <if test="filter.exactId != null">AND p.principal_id=#{filter.exactId}</if>
         <choose>
             <when test="filter.state == 'NORMAL'">AND NOT p.suspended AND laslog.people_ready(p.principal_id)</when>

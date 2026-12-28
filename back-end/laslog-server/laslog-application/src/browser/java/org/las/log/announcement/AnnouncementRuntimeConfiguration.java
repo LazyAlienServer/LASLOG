@@ -1,15 +1,25 @@
 package org.las.log.announcement;
 
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinAttachmentType;
+import org.las.log.bulletin.BulletinText;
+import org.las.log.platform.ContentCommandAudit;
+import org.las.log.platform.PlatformGate;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceMentions;
 import org.las.log.server.*;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 
@@ -20,19 +30,19 @@ import org.springframework.context.annotation.*;
 @Import(AnnouncementController.class)
 public class AnnouncementRuntimeConfiguration {
     @Bean
-    AnnouncementText announcementText() {
-        return new AnnouncementText();
+    BulletinText bulletinText() {
+        return new BulletinText();
     }
 
     @Bean
-    AnnouncementFileType announcementFileType() {
-        return new AnnouncementFileType();
+    BulletinAttachmentType bulletinAttachmentType() {
+        return new BulletinAttachmentType();
     }
 
     @Bean
     AnnouncementMaintenance announcementMaintenance(
             AnnouncementMapper mapper,
-            EntryMapper entry,
+            PlatformGate entry,
             TimeAuthority time,
             org.springframework.transaction.PlatformTransactionManager transactions) {
         return new AnnouncementMaintenance(mapper, entry, time, transactions);
@@ -42,37 +52,33 @@ public class AnnouncementRuntimeConfiguration {
     AnnouncementAuthority announcementAuthority(
             AnnouncementMapper mapper,
             ProjectAuthority projects,
-            ProjectMapper projectRows,
-            ProjectMembershipMapper memberships,
+            ProjectContentAccess content,
             ServerAuthority servers,
-            ServerMapper serverRows,
+            ServerScopes serverRows,
             TimeAuthority time,
             ObjectProvider<VisitorAssignmentService> visitors) {
         return new AnnouncementAuthority(
-                mapper,
-                projects,
-                projectRows,
-                memberships,
-                servers,
-                serverRows,
-                time,
-                visitors::getIfAvailable);
+                mapper, projects, content, servers, serverRows, time, visitors::getIfAvailable);
     }
 
     @Bean
     AnnouncementService announcementService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
-            EntryMapper entry,
-            AnnouncementText text,
+            PlatformJournal entry,
+            BulletinText text,
             ProtectedCursor cursors,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
-            ProjectMembershipMapper projects,
-            WorkCommands commandAudit) {
+            ProjectContentAccess projects,
+            ContentCommandAudit commandAudit,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            @Qualifier("announcementReferenceOwner")
+                    ReferenceMentions.PublicationAudience referenceReaders) {
         return new AnnouncementService(
                 access,
                 authority,
@@ -85,34 +91,33 @@ public class AnnouncementRuntimeConfiguration {
                 files,
                 passwords,
                 projects,
-                commandAudit);
+                commandAudit,
+                references,
+                mentions,
+                referenceReaders);
     }
 
     @Bean
     AnnouncementFileService announcementFiles(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
             AnnouncementFileMapper files,
-            ContentFileMapper catalog,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            AnnouncementFileType types,
-            WorkText names,
+            BulletinAttachmentType types,
             TimeAuthority time,
             AnnouncementService commands,
-            WorkCommands commandAudit,
+            ContentCommandAudit commandAudit,
             org.las.log.identity.session.PasswordEvidenceCustody passwords) {
         return new AnnouncementFileService(
                 access,
                 authority,
                 mapper,
                 files,
-                catalog,
                 store,
                 coordinator,
                 types,
-                names,
                 time,
                 commands,
                 commandAudit,

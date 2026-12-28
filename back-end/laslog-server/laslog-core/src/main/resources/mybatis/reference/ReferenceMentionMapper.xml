@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.reference.ReferenceMentionMapper">
+  <sql id="scope">source_field=#{source.field} AND source_id=#{source.id}</sql>
+  <sql id="noLongerIncluded">
+    <include refid="scope"/> AND included
+    <if test="!current.isEmpty()">AND recipient NOT IN <foreach collection="current" item="id" open="(" separator="," close=")">#{id}</foreach></if>
+  </sql>
+  <select id="seen" resultType="org.las.log.reference.ReferenceMentionMapper$Seen" useCache="false">
+    SELECT recipient AS id,included,notified FROM laslog.reference_mention_state
+    WHERE <include refid="scope"/>
+      AND recipient IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY recipient
+  </select>
+  <delete id="clearUnsent">
+    DELETE FROM laslog.reference_mention_state WHERE <include refid="noLongerIncluded"/> AND NOT notified
+  </delete>
+  <update id="retireSent">
+    UPDATE laslog.reference_mention_state SET included=false WHERE <include refid="noLongerIncluded"/> AND notified
+  </update>
+  <insert id="include">
+    INSERT INTO laslog.reference_mention_state(source_field,source_id,recipient,included,notified,work_id,announcement_id,poll_id) VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{source.field},#{source.id},#{row.id},true,#{row.notified},
+      CASE WHEN #{source.field}='WORK_BODY' THEN #{source.id} END,
+      CASE WHEN #{source.field}='ANNOUNCEMENT_BODY' THEN #{source.id} END,
+      CASE WHEN #{source.field}='POLL_DESCRIPTION' THEN #{source.id} END)
+    </foreach>
+    ON CONFLICT(source_field,source_id,recipient) DO UPDATE
+      SET included=true,notified=reference_mention_state.notified OR excluded.notified
+  </insert>
+</mapper>

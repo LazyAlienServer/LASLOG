@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.authorization.infrastructure.AuthorizationFactsMapper">
-    <resultMap id="facts" type="org.las.log.authorization.infrastructure.AuthorizationFactsMapper$Facts"><constructor>
+    <resultMap id="facts" type="org.las.log.authorization.AuthorizationSubjects$Facts"><constructor>
         <arg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/><arg column="subject" javaType="java.util.UUID"/>
         <arg column="terminal" javaType="_boolean"/><arg column="entered" javaType="_boolean"/><arg column="member" javaType="_boolean"/>
         <arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/><arg column="administrator" javaType="_boolean"/><arg column="ready" javaType="java.lang.Boolean"/></constructor></resultMap>
@@ -22,4 +22,13 @@
     <select id="shareProfiles" resultType="java.util.UUID" useCache="false" flushCache="true">SELECT principal_id FROM laslog.platform_profiles WHERE principal_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach> ORDER BY principal_id FOR SHARE</select>
     <select id="platformRevision" resultType="long" useCache="false">SELECT revision FROM laslog.platform_authority_gate WHERE singleton</select>
+    <select id="activeProfilesAfter" resultMap="facts" useCache="false">
+        SELECT <include refid="fields"/>,NULL::boolean AS ready
+        FROM laslog.platform_principals i
+        JOIN laslog.platform_profiles p USING(principal_id)
+        LEFT JOIN laslog.platform_administrators a USING(principal_id)
+        WHERE NOT i.terminal AND NOT p.suspended
+        <if test="after != null">AND i.principal_id&gt;#{after}</if>
+        ORDER BY i.principal_id LIMIT #{limit}
+    </select>
 </mapper>

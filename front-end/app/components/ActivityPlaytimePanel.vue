@@ -3,13 +3,17 @@ import { activityDuration, businessYear } from '~/utils/activity-display'
 import { fetchMyActivity, playtimeRanges } from '~/utils/minecraft-activity'
 import type { PlaytimeRange } from '~/utils/minecraft-activity'
 
-const range = ref<PlaytimeRange>('30d')
+const props = defineProps<{ serverId?: string }>()
+const range = ref<PlaytimeRange>(props.serverId ? 'all' : '30d')
 const year = ref(businessYear())
 const { state: playtime, retry } = useActivityRead(signal => fetchMyActivity(range.value, year.value, signal))
+const serverPlaytime = computed(() => playtime.value.status === 'ready' && props.serverId
+  ? playtime.value.data.servers.find(server => server.serverId === props.serverId)
+  : undefined)
 </script>
 
 <template>
-  <WorkspaceCard title="我的游玩时长" icon="user" subtitle="只统计连续网关观测，包含挂机；漏报或失联的时段不补记。分服和身份时长各自合并重叠时段，不能相加得到总时长。">
+  <WorkspaceCard title="我的游玩时长" icon="user" :subtitle="serverId ? '只统计你在本服务器的有效观测时长。' : '只统计连续网关观测，包含挂机；漏报或失联的时段不补记。分服和身份时长各自合并重叠时段，不能相加得到总时长。'">
     <div class="activity-controls">
       <label>
         <span>我的时长时间范围</span>
@@ -21,6 +25,13 @@ const { state: playtime, retry } = useActivityRead(signal => fetchMyActivity(ran
     </div>
     <p v-if="playtime.status === 'loading'" class="state-message" role="status">正在读取我的游玩时长…</p>
     <ActivityReadError v-else-if="playtime.status === 'error'" :error="playtime.error" subject="我的游玩时长" @retry="retry" />
+    <template v-else-if="playtime.status === 'ready' && serverId">
+      <dl v-if="serverPlaytime" class="playtime-total">
+        <dt>本服务器已记录时长</dt>
+        <dd>{{ activityDuration(serverPlaytime.seconds) }}</dd>
+      </dl>
+      <p v-else class="activity-note" role="status">此时间范围没有本服游玩记录。</p>
+    </template>
     <template v-else-if="playtime.status === 'ready'">
       <dl class="playtime-total">
         <dt>已记录总时长</dt>

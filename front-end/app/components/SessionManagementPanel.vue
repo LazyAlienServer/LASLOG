@@ -4,8 +4,8 @@ import {
   endBrowserSession,
   fetchBrowserSessions,
   fetchCurrentBrowserSessionRef,
-  securityLocalTime,
 } from '~/utils/browser-sessions'
+import { protectedLocalTime } from '~/utils/protected-page'
 import type {
   BrowserSession,
   BrowserSessionEndCommand,
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
     <p v-if="checking" role="status">正在只读确认是否仍是原浏览器登录。</p>
     <button class="button secondary" :disabled="busy || checking" @click="load()">读取本人浏览器登录</button>
     <template v-if="inventory">
-      <p>本次读取时间：<time :datetime="inventory.observedAt">{{ securityLocalTime(inventory.observedAt) }}</time> · UTC {{ inventory.observedAt }}</p>
+      <p>本次读取时间：<time :datetime="inventory.observedAt">{{ protectedLocalTime(inventory.observedAt) }}</time> · UTC {{ inventory.observedAt }}</p>
       <article class="entry-confirm">
         <h4>此浏览器 · 当前登录 <span class="status-tag">{{ inventory.currentSession.persistent ? '持久登录' : '会话登录' }}</span>
         </h4>
@@ -225,13 +225,13 @@ onBeforeUnmount(() => {
           <dt>保持方式</dt>
           <dd>{{ inventory.currentSession.persistent ? '已启用持久 Cookie（关闭浏览器保留，受服务端期限与重启规则约束）' : '仅当前浏览器会话' }}</dd>
           <dt>建立时间</dt>
-          <dd>{{ securityLocalTime(inventory.currentSession.createdAt) }}<small>UTC {{ inventory.currentSession.createdAt }}</small>
+          <dd>{{ protectedLocalTime(inventory.currentSession.createdAt) }}<small>UTC {{ inventory.currentSession.createdAt }}</small>
           </dd>
           <dt>空闲截止</dt>
-          <dd>{{ securityLocalTime(inventory.currentSession.idleExpiresAt) }}<small>UTC {{ inventory.currentSession.idleExpiresAt }}</small>
+          <dd>{{ protectedLocalTime(inventory.currentSession.idleExpiresAt) }}<small>UTC {{ inventory.currentSession.idleExpiresAt }}</small>
           </dd>
           <dt>绝对截止</dt>
-          <dd>{{ securityLocalTime(inventory.currentSession.absoluteExpiresAt) }}<small>UTC {{ inventory.currentSession.absoluteExpiresAt }}</small>
+          <dd>{{ protectedLocalTime(inventory.currentSession.absoluteExpiresAt) }}<small>UTC {{ inventory.currentSession.absoluteExpiresAt }}</small>
           </dd>
         </dl>
         <button
@@ -249,13 +249,13 @@ onBeforeUnmount(() => {
           <dt>保持方式</dt>
           <dd>{{ row.persistent ? '持久 Cookie' : '会话 Cookie' }}</dd>
           <dt>建立时间</dt>
-          <dd>{{ securityLocalTime(row.createdAt) }}<small>UTC {{ row.createdAt }}</small>
+          <dd>{{ protectedLocalTime(row.createdAt) }}<small>UTC {{ row.createdAt }}</small>
           </dd>
           <dt>空闲截止</dt>
-          <dd>{{ securityLocalTime(row.idleExpiresAt) }}<small>UTC {{ row.idleExpiresAt }}</small>
+          <dd>{{ protectedLocalTime(row.idleExpiresAt) }}<small>UTC {{ row.idleExpiresAt }}</small>
           </dd>
           <dt>绝对截止</dt>
-          <dd>{{ securityLocalTime(row.absoluteExpiresAt) }}<small>UTC {{ row.absoluteExpiresAt }}</small>
+          <dd>{{ protectedLocalTime(row.absoluteExpiresAt) }}<small>UTC {{ row.absoluteExpiresAt }}</small>
           </dd>
         </dl>
         <button
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="message" class="notice" role="status">
       <p>{{ message }}</p>
-      <p v-if="receipt">本地结束回执：{{ receipt.sessionRef }} · 原结果版本 {{ receipt.revision }} · {{ securityLocalTime(receipt.endedAt) }}（UTC {{ receipt.endedAt }}）；远端令牌清理 NOT_ASSERTED。</p>
+      <p v-if="receipt">本地结束回执：{{ receipt.sessionRef }} · 原结果版本 {{ receipt.revision }} · {{ protectedLocalTime(receipt.endedAt) }}（UTC {{ receipt.endedAt }}）；远端令牌清理 NOT_ASSERTED。</p>
     </div>
   </section>
 </template>

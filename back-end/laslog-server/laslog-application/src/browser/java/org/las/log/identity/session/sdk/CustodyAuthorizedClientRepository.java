@@ -263,6 +263,19 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
         return independentHandle(authentication, request, false);
     }
 
+    /**
+     * A comparison marker, not a session identifier or proof. Only SDK-admitted requests have it.
+     */
+    public UUID loginContext(HttpServletRequest request) {
+        var login = LasSsoIndependentSession.current(request);
+        if (login == null) return null;
+        Binding binding = live.get(login.id());
+        if (binding == null) return null;
+        synchronized (binding) {
+            return binding.sdkLogin == login && !binding.ended ? binding.loginContext : null;
+        }
+    }
+
     /** Immutable cookie metadata from the issued login, not from the request or current config. */
     public Instant persistentDeadline(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
@@ -394,6 +407,7 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
     }
 
     private final class Binding implements HttpSessionBindingListener {
+        private final UUID loginContext = UUID.randomUUID();
         private final HttpSession session;
         private final Identity identity;
         private final LasSsoIndependentSession.Login sdkLogin;

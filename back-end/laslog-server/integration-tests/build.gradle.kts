@@ -63,11 +63,19 @@ verify("verifyApplicationStartup", distribution, "Exercise the packaged applicat
 tasks.named("check") { dependsOn(":test", "verifyApplicationStartup") }
 
 // Explicit acceptance tasks never join the standard build; a missing provider is not a pass.
-verify("verifyHumanBrowserFlow", suite("humanBrowserTest", browserFixture = true), "Verify human HTTP and generated browser flows") {
+verify("verifyHumanBrowserFlow", suite("humanBrowserTest", browserFixture = true), "Verify generated browser flows against the BFF and PostgreSQL (default: COMMUNITY)") {
+    val mode = providers.gradleProperty("laslogHumanBrowserMode").orElse("COMMUNITY").get()
+    val sourceRoot = rootProject.file("../..")
     outputs.upToDateWhen { false }
-    systemProperty("laslog.human.mode", providers.gradleProperty("laslogHumanBrowserMode").orElse("T01").get())
-    systemProperty("laslog.human.projectRoot", rootProject.file("../..").absolutePath)
+    systemProperty("laslog.human.mode", mode)
+    systemProperty("laslog.human.projectRoot", sourceRoot.absolutePath)
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.human.node", it) }
+    doFirst {
+        val worker = if (mode == "COMMUNITY") "community-worker.mjs" else "worker.mjs"
+        check(sourceRoot.resolve("tools/human-browser/$worker").isFile) {
+            "Human browser mode '$mode' requires tools/human-browser/$worker; this mode will not be substituted."
+        }
+    }
 }
 val gateway = suite("gatewayBrowserTest", browserFixture = true)
 fun gatewayCheck(name: String, purpose: String, configure: Test.() -> Unit) = verify(name, gateway, purpose) {

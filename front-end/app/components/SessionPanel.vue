@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { loginHref } from '~/utils/navigation'
+import { loginHref, safeReturnTo } from '~/utils/navigation'
 defineProps<{ returnTo?: string }>()
 const session = useSession()
 const state = session.state
@@ -54,11 +54,12 @@ const persistLogin = ref(true)
         :href="loginHref(returnTo, persistLogin)"
       >使用 SSO 登录 <span aria-hidden="true">↗</span>
       </a>
-      <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" to="/workspace">进入工作台 <span aria-hidden="true">→</span>
+      <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" :to="safeReturnTo(returnTo)">{{ safeReturnTo(returnTo) === '/workspace' ? '进入工作台' : '继续访问' }} <span aria-hidden="true">→</span>
       </NuxtLink>
       <button
         v-else
-        class="button primary"
+        class="button"
+        :class="state.status === 'checking' ? 'secondary' : 'primary'"
         :disabled="state.status === 'checking'"
         @click="session.check()"
       >重新检查</button>
@@ -72,3 +73,19 @@ const persistLogin = ref(true)
     <p class="caption">账号与密码由 SSO 管理。此页面不收集密码。</p>
   </section>
 </template>
+
+<style scoped>
+/* Keep the foreground and surface paired when the theme changes. */
+.button.secondary {
+  color: var(--color-primary-hover);
+  background: var(--color-soft);
+  transition: none;
+}
+
+.button.secondary:disabled {
+  opacity: 1;
+  color: var(--color-muted);
+}
+
+.button.secondary:hover:not(:disabled) { background: var(--color-soft-hover); }
+</style>

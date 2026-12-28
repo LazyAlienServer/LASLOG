@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.visitor.infrastructure.VisitorHistoryMapper">
+    <resultMap id="assignment" type="org.las.log.platform.visitor.VisitorHistory$Assignment"><constructor>
+        <arg column="assignment_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="handle" javaType="string"/><arg column="capability" javaType="string"/>
+        <arg column="scope_type" javaType="string"/><arg column="scope_id" javaType="java.util.UUID"/>
+        <arg column="effective_state" javaType="string"/><arg column="expires_at" javaType="java.time.Instant"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="ended_at" javaType="java.time.Instant"/>
+        <arg column="invitation_id" javaType="java.util.UUID"/><arg column="other_sources" javaType="_int"/>
+    </constructor></resultMap>
+    <sql id="state">CASE WHEN a.state='ACTIVE' AND a.expires_at&lt;=#{now} THEN 'EXPIRED' ELSE a.state END</sql>
+    <select id="list" resultMap="assignment" useCache="false">
+        WITH page AS (SELECT a.assignment_id,a.principal_id,a.capability,a.scope_type,a.scope_id,a.expires_at,a.created_at,a.ended_at,
+          <include refid="state"/> AS effective_state
+          FROM laslog.visitor_access_assignments a JOIN laslog.platform_principals p ON p.principal_id=a.principal_id
+          WHERE p.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(a.principal_id)
+          <if test="filter.principalId != null">AND a.principal_id=#{filter.principalId}</if>
+          <if test="filter.capability != null">AND a.capability=#{filter.capability}</if>
+          <if test="filter.scopeType != null">AND a.scope_type=#{filter.scopeType}</if>
+          <if test="filter.scopeId != null">AND a.scope_id=#{filter.scopeId}</if>
+          <if test="filter.state != null">AND (<include refid="state"/>)=#{filter.state}</if>
+          <if test="filter.term == 'FINITE'">AND a.expires_at IS NOT NULL</if>
+          <if test="filter.term == 'PERMANENT'">AND a.expires_at IS NULL</if>
+          <if test="filter.expiresBefore != null">AND a.expires_at&lt;#{filter.expiresBefore}</if>
+          <if test="position.time != null">AND (a.created_at,a.assignment_id)&lt;(#{position.time},#{position.id})</if>
+          ORDER BY a.created_at DESC,a.assignment_id DESC LIMIT #{limit})
+        SELECT a.*,h.canonical_handle AS handle,s.invitation_id,
+          (SELECT count(*)::int FROM laslog.visitor_access_assignments o
+           WHERE o.principal_id=a.principal_id AND o.capability=a.capability AND o.scope_type=a.scope_type AND o.scope_id=a.scope_id
+             AND o.assignment_id&lt;&gt;a.assignment_id AND o.state='ACTIVE' AND (o.expires_at IS NULL OR o.expires_at&gt;#{now})) AS other_sources
+        FROM page a LEFT JOIN laslog.invitation_assignment_sources s ON s.assignment_id=a.assignment_id
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=a.principal_id AND h.is_current
+        ORDER BY a.created_at DESC,a.assignment_id DESC
+    </select>
+</mapper>

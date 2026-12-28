@@ -195,9 +195,9 @@ onBeforeUnmount(() => {
       >添加成员服务器权益</button>
       <label for="member-invitation-days">附加成员邀请有效天数（1–30）</label>
       <input id="member-invitation-days" v-model.number="days" type="number" min="1" max="30" :disabled="busy" />
-      <label for="member-invitation-target">附加成员邀请目标（可选，已知LAS LOG主体引用）</label>
-      <input id="member-invitation-target" v-model="target" :disabled="busy" autocomplete="off" />
-      <p>留空可由一名尚未入站者接受；不搜索SSO账号。</p>
+      <GovernancePersonPicker label="指定接收人（可选）" :selected-id="target" :disabled="busy" @selected="target = $event.principalId" />
+      <button v-if="target" type="button" class="button secondary" :disabled="busy" @click="target = ''">清除指定接收人</button>
+      <p>不指定时开放一个兑换名额；不搜索 SSO 账号。</p>
       <label for="member-invitation-reason">附加成员权益签发理由（必填，最多512字符）</label>
       <input id="member-invitation-reason" v-model="reason" :disabled="busy" autocomplete="off" />
       <p v-if="!valid">请检查每台服务器的当前版本、无重复范围、未来UTC截止、邀请天数与理由。</p>
@@ -205,15 +205,7 @@ onBeforeUnmount(() => {
         <input v-model="confirmed" type="checkbox" :disabled="busy || !valid" />确认封存这些成员服务器权益、期限和理由，签发单人成员邀请。</label>
       <button class="button primary" :disabled="busy || !valid || !confirmed">明确签发附加成员权益邀请</button>
     </form>
-    <div v-if="result" class="entry-confirm">
-      <p>附加成员邀请引用：{{ result.invitationId }}</p>
-      <template v-if="result.token">
-        <p>凭据仅首次显示，请通过可信渠道交付，不会在浏览器持久保存。</p>
-        <label for="member-invitation-token">附加成员邀请首次交付凭据</label>
-        <textarea id="member-invitation-token" :value="result.token" readonly rows="3" />
-      </template>
-      <p v-else>已确认原签发结果，未再次提供秘密；可通过上方基础管理按引用查询／撤销。</p>
-    </div>
+    <InvitationIssuedResult v-if="result" :issue="result" @dismiss="result = null; key = null" />
     <p v-if="busy" role="status">正在检查或签发成员邀请，请等待。</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>

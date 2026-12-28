@@ -5,13 +5,15 @@ import static org.las.log.server.WhitelistAccess.safe;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.WhitelistAccess.Context;
 import org.las.log.server.WhitelistAccess.Mode;
 import org.las.log.server.infrastructure.*;
@@ -26,7 +28,7 @@ public final class WhitelistReviewService {
             String rulesVersion,
             Instant submittedAt,
             boolean selfReview,
-            ServerMapper.Person person) {}
+            ServerPerson person) {}
 
     public record RenewalOriginal(
             UUID entitlementId, String revision, String state, Instant expiresAt) {}
@@ -56,8 +58,8 @@ public final class WhitelistReviewService {
     private final ServerMapper servers;
     private final WhitelistEntitlementLifecycle lifecycle;
     private final ServerAuthority authority;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final String issuer;
     private final Clock clock;
@@ -69,12 +71,13 @@ public final class WhitelistReviewService {
 
     public WhitelistReviewService(
             WhitelistReviewMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             WhitelistApplicationMapper applications,
             ServerMapper servers,
             WhitelistEntitlementLifecycle lifecycle,
             ServerAuthority authority,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             String issuer,
@@ -94,7 +97,7 @@ public final class WhitelistReviewService {
         this.clock = clock;
         this.bans = Objects.requireNonNull(bans);
         this.participation = Objects.requireNonNull(participation);
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(applications, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         audit = new WhitelistMutationAudit("WHITELIST_REVIEW_ATTEMPT", entry, clock, transactions);
     }
@@ -111,7 +114,7 @@ public final class WhitelistReviewService {
                                     .map(WhitelistApplicationMapper.Row::principalId)
                                     .distinct()
                                     .toList();
-                    var people = new HashMap<UUID, ServerMapper.Person>();
+                    var people = new HashMap<UUID, ServerPerson>();
                     for (var person : servers.people(applicants))
                         people.put(person.principalId(), person);
                     return rows.stream()
@@ -524,7 +527,7 @@ public final class WhitelistReviewService {
         UUID event = BusinessIds.at(time);
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 context.actor().issuer(),
                                 context.actor().subject(),
@@ -545,13 +548,13 @@ public final class WhitelistReviewService {
                     && (role.expiresAt() == null || now().isBefore(role.expiresAt())))
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "WHITELIST_APPLICATION_REVIEWED", time));
+            require(entry.publish(event, recipient, "WHITELIST_APPLICATION_REVIEWED", time));
     }
 
     private static String note(String value) {
         if (value == null) return null;
         if (value.length() > 512) invalid();
-        return ServerText.text(value, 512, false, false);
+        return InputText.text(value, 512, false, false);
     }
 
     private Instant now() {

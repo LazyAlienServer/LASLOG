@@ -1,12 +1,14 @@
 package org.las.log.work;
 
 import java.time.*;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.access.SsoAccessProperties;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.deletion.SuppressionLedger;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.server.ServerDeletionRuntimeConfiguration.LedgerConnection;
 import org.las.log.time.TimeAuthority;
@@ -25,23 +27,24 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class WorkDeletionRuntimeConfiguration {
     @Bean
     WorkDeletionService workDeletion(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             ProjectAuthority projects,
             WorkMapper works,
             WorkDeletionMapper mapper,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             PasswordEvidenceCustody passwords) {
         return new WorkDeletionService(
-                access, authority, projects, works, mapper, commands, passwords);
+                access, authority, projects, works, mapper, commands, commandAudit, passwords);
     }
 
     @Bean
     WorkDeletionExecutor workDeletionExecutor(
             WorkDeletionMapper mapper,
             WorkMapper works,
-            GovernanceMapper governance,
-            EntryMapper entry,
+            AuthorityRevision governance,
+            NotificationPublisher entry,
             SuppressionLedger ledger,
             LedgerConnection connection,
             TimeAuthority time,
@@ -62,7 +65,7 @@ public class WorkDeletionRuntimeConfiguration {
     @Bean
     PersonalWorkDeletionExecutor personalWorkDeletionExecutor(
             WorkDeletionMapper mapper,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             SuppressionLedger ledger,
             LedgerConnection connection,
             TimeAuthority time,

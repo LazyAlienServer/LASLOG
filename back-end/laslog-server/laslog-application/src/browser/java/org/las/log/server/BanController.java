@@ -48,6 +48,17 @@ public final class BanController {
         return response(req, service.target(browserSession.actor(req, auth), server, principal));
     }
 
+    @GetMapping("/api/v1/servers/{server}/bans/targets/{principal}/impact")
+    public ResponseEntity<?> createImpact(
+            @PathVariable UUID server,
+            @PathVariable UUID principal,
+            HttpServletRequest req,
+            Authentication auth) {
+        if (!req.getParameterMap().isEmpty()) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        return response(
+                req, service.createImpact(browserSession.actor(req, auth), server, principal));
+    }
+
     @GetMapping("/api/v1/servers/{server}/bans/me")
     public ResponseEntity<?> own(
             @PathVariable UUID server, HttpServletRequest req, Authentication auth) {

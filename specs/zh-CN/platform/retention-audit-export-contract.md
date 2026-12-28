@@ -26,6 +26,8 @@
 
 ## 导出／API／页面
 
+新增的[普通日志在线查询](admin-operations-contract.md)是范围独立的有界只读投影；不改变以下 CSV、保留期限或独立调查规则。
+
 GET `/api/v1/admin/retention/status`仅当前普通平台管理员读聚合政策／进度积压，无身份／日志正文，无人工清理接口。
 
 POST `/api/v1/admin/audit/export`严格`{fromAt,untilAt,action:null|string,reason,confirmed:true}`，绝对UTC范围(0,31天]、不查未来，可选精确安全action键、单行理由≤512。当前SSO／login／epoch／平台member-admin及`platform.audit.export` SYSTEM_ROLE／PLATFORM、原login最近15分钟密码、Origin／CSRF／严格JSON。最多1000条仍在保留期的普通事件，取1001整体拒、不暗截断；物理清理前也过滤逻辑过期。无actor选择／Token会话内容／完整IP／自由理由正文／业务正文／受保护关联导出。

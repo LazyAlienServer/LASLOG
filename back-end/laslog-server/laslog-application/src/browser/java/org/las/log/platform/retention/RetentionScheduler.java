@@ -2,6 +2,7 @@ package org.las.log.platform.retention;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntConsumer;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -13,26 +14,26 @@ public final class RetentionScheduler implements SmartLifecycle, DisposableBean 
     private final AtomicBoolean tick = new AtomicBoolean();
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile boolean running;
-    private final org.las.log.poll.PollMaintenance polls;
+    private final IntConsumer reconcilePollDeadlines;
     private final org.las.log.platform.entry.PlatformEntryService entry;
 
     public RetentionScheduler(
             SharedRetentionService service,
             Duration interval,
             int batch,
-            org.las.log.poll.PollMaintenance polls,
+            IntConsumer reconcilePollDeadlines,
             org.las.log.platform.entry.PlatformEntryService entry) {
         this.service = service;
         this.interval = interval;
         this.batch = batch;
-        this.polls = polls;
+        this.reconcilePollDeadlines = reconcilePollDeadlines;
         this.entry = entry;
     }
 
     public int runBatch() {
         if (!tick.compareAndSet(false, true)) return 0;
         try {
-            polls.reconcileOverdue(batch);
+            reconcilePollDeadlines.accept(batch);
             int removed = service.runBatch(batch);
             entry.closeExpiredBundles();
             return removed;

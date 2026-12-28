@@ -5,7 +5,7 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.gateway.GatewayAuthentication;
 import org.las.log.gateway.GatewayEndpointService;
-import org.las.log.gateway.login.GatewayLoginController;
+import org.las.log.gateway.GatewayJson;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
@@ -26,7 +26,7 @@ public final class GatewayAdmissionController {
             @PathVariable String id, HttpServletRequest request, Authentication auth) {
         if (!(auth instanceof GatewayAuthentication gateway))
             throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-        JsonNode body = GatewayLoginController.readBody(request);
+        JsonNode body = GatewayJson.read(request);
         boolean endpoint = body != null && body.has("targetServerName");
         if (body == null
                 || !body.isObject()

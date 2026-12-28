@@ -12,11 +12,11 @@ import { extendEntitlement, laterExpiry } from '~/utils/extension-cooldown'
 import { personName } from '~/utils/known-principals'
 import type { KnownPrincipal } from '~/utils/known-principals'
 
-const props = defineProps<{ serverRef: string }>()
+const props = withDefaults(defineProps<{ serverRef: string, focusPrincipal?: string }>(), { focusPrincipal: '' })
 const emit = defineEmits<{ changed: [] }>()
 const session = useSession()
-const principal = ref('')
-const operation = ref<'GRANT' | 'REMOVE' | 'EXTEND'>('GRANT')
+const principal = ref(props.focusPrincipal)
+const operation = ref<'GRANT' | 'REMOVE' | 'EXTEND'>(props.focusPrincipal ? 'EXTEND' : 'GRANT')
 const selectedPerson = shallowRef<KnownPrincipal | null>(null)
 const target = shallowRef<GovernanceTarget | null>(null)
 const detail = shallowRef<EntitlementDetail | null>(null)
@@ -65,6 +65,15 @@ const ready = computed(
         (operation.value !== 'EXTEND' ||
           (!!detail.value.expiresAt && Date.parse(detail.value.expiresAt) > Date.now()))),
 )
+
+const impact = useOperationImpact(() => {
+  const row = detail.value
+  if (operation.value !== 'REMOVE' || !ready.value || !row) return null
+  return {
+    action: 'SERVER_ENTITLEMENT_REMOVE', scopeId: row.serverId, targetId: row.entitlementId,
+    versions: [row.revision], intent: reason.value,
+  }
+}, () => { confirmed.value = false })
 
 function clearConfirmation() {
   confirmed.value = false
@@ -161,6 +170,8 @@ async function inspectEntitlement() {
 
 async function submit() {
   if (busy.value || !ready.value || !valid.value || !confirmed.value || !target.value) return
+  if (operation.value === 'REMOVE' && (!await impact.verify() || !confirmed.value)) return
+  if (!target.value) return
   const current = generation
   const checked = target.value
   const checkedDetail = detail.value
@@ -252,6 +263,7 @@ watch(
   },
   { flush: 'sync' },
 )
+onMounted(() => { if (props.focusPrincipal) void inspectTarget() })
 onBeforeUnmount(() => {
   live = false
   invalidate()
@@ -270,12 +282,12 @@ onBeforeUnmount(() => {
     <p>直接授予无需额外密码，必填理由；不绕过待处理申请，不替持有人接受规则。访客须已有独立服务器资格，服务器管理员不能通过授予创建或扩大资格。</p>
     <form v-if="operation !== 'GRANT'" class="entry-form" @submit.prevent="inspectTarget">
       <label for="entitlement-target">权益目标 LAS LOG 主体引用</label>
-      <input id="entitlement-target" v-model="principal" :disabled="busy" autocomplete="off" required />
+      <input id="entitlement-target" v-model="principal" :disabled="busy" :readonly="!!focusPrincipal" autocomplete="off" required />
       <button class="button secondary" :disabled="busy || !principal.trim()">明确检查权益目标</button>
     </form>
     <label for="entitlement-operation">权益管理操作</label>
     <select id="entitlement-operation" v-model="operation" class="governance-selection" :disabled="busy">
-      <option value="GRANT">直接授予独立权益</option>
+      <option v-if="!focusPrincipal" value="GRANT">直接授予独立权益</option>
       <option value="REMOVE">行政移除指定权益</option>
       <option value="EXTEND">直接延长有效定期权益</option>
     </select>
@@ -304,7 +316,7 @@ onBeforeUnmount(() => {
             v-for="row in target.entitlements"
             :key="row.entitlementId"
             :value="row.entitlementId"
-          >{{ row.state }} · {{ row.source }} · {{ row.entitlementId }}</option>
+          >{{ row.state }} · {{ row.source }} · {{ row.expiresAt ?? '无限期' }} · {{ row.entitlementId }}</option>
         </select>
         <p v-if="!target.entitlements.length">该目标没有此服务器的权益记录。</p>
         <button class="button secondary" :disabled="busy || !entitlement">明确检查指定权益详情</button>
@@ -354,14 +366,25 @@ onBeforeUnmount(() => {
           <input id="entitlement-extension-expiry" v-model="expires" :disabled="busy" autocomplete="off" />
         </template>
       </template>
-      <p v-else class="governance-warning">行政移除不可撤销，会产生同服务器7天重新申请冷却；它不是封禁。提交须当前登录最近15分钟密码证据，认证返回后须重新检查并明确提交。</p>
+      <template v-else>
+        <p class="governance-warning">行政移除不是封禁。提交须当前登录最近15分钟密码证据，认证返回后须重新检查并明确提交。</p>
+        <OperationImpact
+          v-if="ready"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || !valid"
+          @inspect="impact.inspect"
+        />
+      </template>
       <p v-if="reason && !valid" role="alert">请检查理由长度、纯文本格式和未来 UTC 到期时间。</p>
       <label class="checkbox-label">
-        <input v-model="confirmed" type="checkbox" :disabled="busy || !ready || !valid" />确认将此权益动作提交到已检查的目标、服务器与精确版本。</label>
+        <input v-model="confirmed" type="checkbox" :disabled="busy || !ready || !valid || (operation === 'REMOVE' && (!impact.ready.value || impact.pending.value))" />确认将此权益动作提交到已检查的目标、服务器与精确版本。</label>
       <button
         class="button"
         :class="operation === 'REMOVE' ? 'secondary' : 'primary'"
-        :disabled="busy || !ready || !valid || !confirmed"
+        :disabled="busy || !ready || !valid || !confirmed || impact.pending.value"
       >{{ operation === 'GRANT' ? target.member ? '明确直接授予成员权益' : '明确直接授予访客权益' : operation === 'EXTEND' ? '明确直接延长指定权益' : '明确行政移除指定权益' }}</button>
     </form>
     <p v-if="busy" role="status">正在确认权益管理权限与当前状态。</p>

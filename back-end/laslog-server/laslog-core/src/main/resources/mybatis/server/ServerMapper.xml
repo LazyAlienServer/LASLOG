@@ -14,29 +14,107 @@
         <arg column="assignment_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
         <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="ended_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <resultMap id="link" type="org.las.log.server.infrastructure.ServerMapper$Link"><constructor><arg column="label" javaType="java.lang.String"/><arg column="url" javaType="java.lang.String"/></constructor></resultMap>
+    <resultMap id="link" type="org.las.log.server.ServerLink"><constructor><arg column="label" javaType="java.lang.String"/><arg column="url" javaType="java.lang.String"/></constructor></resultMap>
     <resultMap id="receipt" type="org.las.log.server.infrastructure.ServerMapper$Receipt"><constructor><arg column="fingerprint" javaType="java.lang.String"/><arg column="server_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
     <sql id="notSuppressed">NOT EXISTS(SELECT 1 FROM laslog.server_suppression_roots d WHERE d.server_id=laslog.managed_servers.server_id) AND NOT EXISTS(SELECT 1 FROM laslog.server_deletion_requests d WHERE d.server_id=laslog.managed_servers.server_id AND d.state IN('EXECUTING','DELETED'))</sql>
     <select id="get" resultMap="row" useCache="false">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/></select>
     <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR UPDATE</select>
     <select id="share" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR SHARE</select>
+    <resultMap id="scope" type="org.las.log.server.ServerScopes$Scope">
+        <constructor>
+            <arg column="server_id" javaType="java.util.UUID"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="revision" javaType="_long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <sql id="scopeColumns">SELECT server_id, state, revision, created_at FROM laslog.managed_servers</sql>
+    <select id="shareScope" resultMap="scope" useCache="false" flushCache="true">
+        <include refid="scopeColumns"/> WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR SHARE
+    </select>
+    <select id="shareScopes" resultMap="scope" useCache="false" flushCache="true">
+        <include refid="scopeColumns"/> WHERE <include refid="notSuppressed"/> AND server_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY server_id FOR SHARE
+    </select>
+    <select id="shareOrderedRows" resultMap="row" useCache="false" flushCache="true">
+        SELECT managed_servers.* FROM laslog.managed_servers
+        JOIN (VALUES
+        <foreach collection="ids" item="id" index="position" separator=",">
+            (CAST(#{id} AS uuid),CAST(#{position} AS integer))
+        </foreach>
+        ) AS wanted(id,position) ON wanted.id=managed_servers.server_id
+        WHERE <include refid="notSuppressed"/>
+        ORDER BY wanted.position FOR SHARE OF managed_servers
+    </select>
+    <select id="shareActiveRows" resultMap="row" useCache="false" flushCache="true">
+        SELECT * FROM laslog.managed_servers
+        WHERE state='ACTIVE' AND <include refid="notSuppressed"/> AND server_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY server_id FOR SHARE
+    </select>
+    <sql id="currentQualification">
+        v.principal_id=#{principal} AND v.scope_type='SERVER' AND v.capability='server.access.qualify'
+        AND v.state='ACTIVE' AND v.created_at&lt;=#{at} AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})
+    </sql>
+    <sql id="qualificationUntil">
+        CASE WHEN NOT bool_or(v.expires_at IS NULL) THEN max(v.expires_at) END
+    </sql>
+    <select id="referenceGrants" resultType="org.las.log.server.infrastructure.ServerMapper$ReferenceGrant" useCache="false" flushCache="true">
+        SELECT v.scope_id AS id, <include refid="qualificationUntil"/> AS until
+        FROM laslog.visitor_access_assignments v
+        WHERE <include refid="currentQualification"/>
+          AND v.scope_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY v.scope_id ORDER BY v.scope_id
+    </select>
     <select id="shareActiveIds" resultType="java.util.UUID" useCache="false" flushCache="true">
         SELECT server_id FROM laslog.managed_servers
         WHERE state='ACTIVE' AND <include refid="notSuppressed"/> AND server_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY server_id FOR SHARE
     </select>
+    <resultMap id="searchRow" type="org.las.log.server.infrastructure.ServerMapper$SearchRow"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="name" javaType="java.lang.String"/>
+        <arg column="summary" javaType="java.lang.String"/>
+        <arg column="rank" javaType="_int"/>
+        <arg column="support_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="searchParticipants" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT managed_servers.server_id, managed_servers.name, managed_servers.summary, relevance.rank,
+            <choose>
+                <when test="member">NULL::timestamptz</when>
+                <otherwise>qualification.until</otherwise>
+            </choose> AS support_until
+        FROM laslog.managed_servers
+        <if test="!member">
+            CROSS JOIN LATERAL (
+                SELECT <include refid="qualificationUntil"/> AS until
+                FROM laslog.visitor_access_assignments v
+                WHERE <include refid="currentQualification"/> AND v.scope_id=managed_servers.server_id
+                HAVING count(*) &gt; 0
+            ) qualification
+        </if>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="managed_servers.name"/>
+            <property name="auxiliary" value="managed_servers.summary"/>
+        </include>
+        WHERE managed_servers.state='ACTIVE' AND <include refid="notSuppressed"/>
+        ORDER BY relevance.rank, managed_servers.updated_at DESC, managed_servers.server_id DESC
+        LIMIT #{limit}
+    </select>
     <resultMap id="managedServer" type="org.las.log.server.infrastructure.ServerMapper$ManagedServer"><constructor>
         <arg column="server_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
         <arg column="revision" javaType="_long"/><arg column="assignment_start" javaType="java.time.Instant"/>
         <arg column="assignment_end" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <select id="managed" resultMap="managedServer" useCache="false">
-        SELECT managed_servers.server_id, managed_servers.name, managed_servers.revision,
+    <sql id="managedAssignmentWindow">
         <choose>
             <when test="platform">NULL::timestamptz AS assignment_start, NULL::timestamptz AS assignment_end</when>
             <otherwise>a.created_at AS assignment_start, a.expires_at AS assignment_end</otherwise>
         </choose>
+    </sql>
+    <sql id="managedScope">
         FROM laslog.managed_servers
         <if test="!platform">
             JOIN laslog.server_administrator_assignments a ON a.server_id=managed_servers.server_id
@@ -45,6 +123,19 @@
         </if>
         WHERE <include refid="notSuppressed"/>
         ORDER BY managed_servers.server_id LIMIT 101
+    </sql>
+    <select id="managed" resultMap="managedServer" useCache="false">
+        SELECT managed_servers.server_id, managed_servers.name, managed_servers.revision,
+        <include refid="managedAssignmentWindow"/>
+        <include refid="managedScope"/>
+    </select>
+    <resultMap id="managedPresence" type="org.las.log.server.infrastructure.ServerMapper$ManagedPresence"><constructor>
+        <arg column="row_count" javaType="_long"/><arg column="latest_start" javaType="java.time.Instant"/>
+        <arg column="earliest_end" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="managedPresence" resultMap="managedPresence" useCache="false">
+        SELECT count(*) AS row_count,max(assignment_start) AS latest_start,min(assignment_end) AS earliest_end
+        FROM (SELECT <include refid="managedAssignmentWindow"/> <include refid="managedScope"/>) managed
     </select>
     <select id="atServerLimit" resultType="boolean" useCache="false">
         SELECT EXISTS(SELECT 1 FROM laslog.managed_servers WHERE <include refid="notSuppressed"/> OFFSET (#{limit} - 1))
@@ -56,6 +147,19 @@
         VALUES(#{id},#{name},#{summary,jdbcType=VARCHAR},#{state},#{intake},#{revision},#{rulesId,jdbcType=OTHER},#{rulesVersion},#{createdAt},#{updatedAt})</insert>
     <update id="profile">UPDATE laslog.managed_servers SET name=#{name},summary=#{summary,jdbcType=VARCHAR},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
     <update id="advance">UPDATE laslog.managed_servers SET revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
+    <resultMap id="presentation" type="org.las.log.server.infrastructure.ServerMapper$Presentation"><constructor>
+        <arg column="connection_address_override" javaType="java.lang.String"/>
+        <arg column="display_fields" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <select id="presentation" resultMap="presentation" useCache="false">
+        SELECT connection_address_override, CAST(display_fields AS text) display_fields
+        FROM laslog.managed_servers WHERE server_id=#{id}
+    </select>
+    <update id="updatePresentation">
+        UPDATE laslog.managed_servers SET connection_address_override=#{address,jdbcType=VARCHAR},
+            display_fields=CAST(#{fields} AS jsonb),revision=revision+1,updated_at=#{time}
+        WHERE server_id=#{id}
+    </update>
     <update id="intake">UPDATE laslog.managed_servers SET application_intake=#{intake},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
     <select id="rules" resultMap="rules" useCache="false">SELECT * FROM laslog.server_rule_revisions WHERE rules_id=#{id}</select>
     <insert id="insertRules">INSERT INTO laslog.server_rule_revisions(rules_id,server_id,version,body,publisher_principal_id,published_at) VALUES(#{id},#{serverId},#{version},#{body},#{publisher},#{publishedAt})</insert>
@@ -65,12 +169,26 @@
     <insert id="insertLinks">INSERT INTO laslog.server_resource_links(server_id,position,label,url) VALUES
         <foreach collection="links" item="link" index="index" separator=",">(#{id},#{index},#{link.label},#{link.url})</foreach></insert>
     <select id="assignments" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE server_id=#{server} ORDER BY created_at,assignment_id LIMIT 101</select>
-    <resultMap id="person" type="org.las.log.server.infrastructure.ServerMapper$Person"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="kind" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/></constructor></resultMap>
+    <resultMap id="person" type="org.las.log.server.ServerPerson"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="kind" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/></constructor></resultMap>
     <select id="people" resultMap="person" useCache="false">SELECT p.principal_id,CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN 'DELETED_USER' WHEN f.member THEN 'MEMBER' WHEN f.principal_id IS NOT NULL THEN 'VISITOR' ELSE 'UNENTERED' END kind,CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE h.canonical_handle END handle,CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE f.display_name END display_name,NOT laslog.profile_is_suppressed(p.principal_id) AND EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) has_avatar FROM laslog.platform_principals p LEFT JOIN laslog.platform_profiles f USING(principal_id) LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current WHERE p.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></select>
     <select id="assignment" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE assignment_id=#{id}</select>
     <select id="lockAssignment" resultMap="assignment" useCache="false" flushCache="true">SELECT * FROM laslog.server_administrator_assignments WHERE assignment_id=#{id} FOR UPDATE</select>
-    <select id="effective" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE server_id=#{server} AND principal_id=#{principal} AND state='ACTIVE'
-        AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time})</select>
+    <resultMap id="activeAssignment" type="org.las.log.server.ServerScopes$ActiveAssignment">
+        <constructor>
+            <arg column="assignment_id" javaType="java.util.UUID"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <sql id="effectiveAssignment">
+        FROM laslog.server_administrator_assignments WHERE server_id=#{server} AND principal_id=#{principal} AND state='ACTIVE'
+        AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time})
+    </sql>
+    <select id="effective" resultMap="assignment" useCache="false">
+        SELECT * <include refid="effectiveAssignment"/>
+    </select>
+    <select id="activeAssignment" resultMap="activeAssignment" useCache="false">
+        SELECT assignment_id, expires_at <include refid="effectiveAssignment"/>
+    </select>
     <insert id="insertAssignment">INSERT INTO laslog.server_administrator_assignments(assignment_id,server_id,principal_id,created_at,expires_at,state,ended_at)
         VALUES(#{id},#{serverId},#{principalId},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
     <update id="end">UPDATE laslog.server_administrator_assignments SET state=#{state},ended_at=#{time} WHERE assignment_id=#{id} AND state='ACTIVE'</update>

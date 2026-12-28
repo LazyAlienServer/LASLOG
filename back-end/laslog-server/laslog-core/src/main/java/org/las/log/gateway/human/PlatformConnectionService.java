@@ -8,14 +8,15 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.PlatformAuthority;
 import org.las.log.gateway.execution.*;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /** Platform-only selected gateway inspection and exact single native-owner END. */
@@ -63,7 +64,7 @@ public final class PlatformConnectionService {
     private final PlatformConnectionMapper mapper;
     private final GatewayLoginMapper login;
     private final GatewayMapper gateways;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -75,7 +76,7 @@ public final class PlatformConnectionService {
             PlatformConnectionMapper mapper,
             GatewayLoginMapper login,
             GatewayMapper gateways,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
@@ -219,7 +220,7 @@ public final class PlatformConnectionService {
                     Instant auditUntil = at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             issuer,
                                             actor.subject(),

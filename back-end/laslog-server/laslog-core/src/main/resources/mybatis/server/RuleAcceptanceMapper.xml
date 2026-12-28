@@ -16,4 +16,70 @@
         INSERT INTO laslog.server_rule_acceptances(acceptance_id,principal_id,server_id,rules_id,rules_version,accepted_at,source)
         VALUES(#{id},#{principalId},#{serverId},#{rulesId},#{rulesVersion},#{acceptedAt},#{source})
     </insert>
+    <resultMap id="access" type="org.las.log.server.infrastructure.RuleAcceptanceMapper$AccessFacts">
+        <constructor>
+            <arg column="server_id" javaType="java.util.UUID"/>
+            <arg column="accepted_rules_version" javaType="java.lang.Long"/>
+            <arg column="source_count" javaType="_int"/>
+            <arg column="supported_until" javaType="java.time.Instant"/>
+            <arg column="pending_id" javaType="java.util.UUID"/>
+            <arg column="renewal" javaType="_boolean"/>
+            <arg column="cooldown_until" javaType="java.time.Instant"/>
+            <arg column="banned" javaType="_boolean"/>
+            <arg column="ban_until" javaType="java.time.Instant"/>
+            <arg column="future_ban" javaType="_boolean"/>
+            <arg column="support_set" javaType="java.lang.String"/>
+            <arg column="support_revision" javaType="java.lang.Long"/>
+            <arg column="next_expiry" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="accessFacts" resultMap="access" useCache="false" flushCache="true">
+        WITH visible AS (
+            SELECT server_id,current_rules_id FROM laslog.managed_servers
+            WHERE state='ACTIVE' AND <include refid="org.las.log.server.infrastructure.ServerMapper.notSuppressed"/>
+                AND server_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ), support AS (
+            SELECT s.server_id, count(*) AS source_count,
+                CASE WHEN bool_or(least(s.supported_until,e.expires_at) IS NULL) THEN NULL
+                     ELSE max(least(s.supported_until,e.expires_at)) END AS supported_until,
+                min(least(s.supported_until,e.expires_at)) AS next_source_expiry,
+                string_agg(e.entitlement_id::text,',' ORDER BY e.entitlement_id) AS support_set
+            <include refid="org.las.log.server.infrastructure.WhitelistSupportMapper.liveSources"/>
+                AND s.server_id IN (SELECT server_id FROM visible)
+            GROUP BY s.server_id
+        ), deadlines AS (
+            SELECT server_id,deadline FROM (
+                <include refid="org.las.log.server.infrastructure.WhitelistApplicationMapper.withdrawalCooldownByServer"/>
+                AND server_id IN (SELECT server_id FROM visible) GROUP BY server_id
+            ) d
+            UNION ALL
+            SELECT server_id,deadline FROM (
+                <include refid="org.las.log.server.infrastructure.WhitelistReviewMapper.rejectionCooldownByServer"/>
+                AND server_id IN (SELECT server_id FROM visible) GROUP BY server_id
+            ) d
+            UNION ALL
+            SELECT server_id,deadline FROM (
+                <include refid="org.las.log.server.infrastructure.WhitelistReviewMapper.removalCooldownByServer"/>
+                AND server_id IN (SELECT server_id FROM visible) GROUP BY server_id
+            ) d
+        ), cooldown AS (
+            SELECT server_id,max(deadline) AS cooldown_until FROM deadlines
+            WHERE deadline &gt; #{time} GROUP BY server_id
+        )
+        SELECT v.server_id,ack.rules_version AS accepted_rules_version,
+            COALESCE(s.source_count,0) AS source_count,s.supported_until,
+            a.application_id AS pending_id,a.renewal_entitlement_id IS NOT NULL AS renewal,
+            c.cooldown_until,b.ban_id IS NOT NULL AS banned,b.expires_at AS ban_until,
+            COALESCE(b.created_at &gt; #{time},false) AS future_ban,s.support_set,h.revision AS support_revision,
+            least(s.next_source_expiry,c.cooldown_until,b.expires_at) AS next_expiry
+        FROM visible v
+        LEFT JOIN support s USING(server_id)
+        LEFT JOIN cooldown c USING(server_id)
+        LEFT JOIN laslog.whitelist_support_heads h ON h.server_id=v.server_id AND h.principal_id=#{principal}
+        LEFT JOIN laslog.server_rule_acceptances ack ON ack.server_id=v.server_id AND ack.principal_id=#{principal} AND ack.rules_id=v.current_rules_id
+        LEFT JOIN laslog.whitelist_applications a ON a.server_id=v.server_id AND a.principal_id=#{principal} AND a.state='SUBMITTED'
+        LEFT JOIN laslog.server_bans b ON b.server_id=v.server_id AND b.principal_id=#{principal} AND b.state='ACTIVE'
+            AND (b.expires_at IS NULL OR b.expires_at &gt; #{time})
+        ORDER BY v.server_id
+    </select>
 </mapper>

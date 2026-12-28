@@ -8,13 +8,15 @@ import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Current-set consensus and narrowly scoped platform ownership intervention. */
@@ -54,8 +56,8 @@ public final class ProjectOwnerService {
     private final ProjectOwnerMapper owners;
     private final ProjectMembershipMapper members;
     private final ProjectMapper projects;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -67,8 +69,8 @@ public final class ProjectOwnerService {
             ProjectOwnerMapper owners,
             ProjectMembershipMapper members,
             ProjectMapper projects,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
@@ -444,7 +446,7 @@ public final class ProjectOwnerService {
             String key,
             String requestId) {
         validate(guard, key);
-        String text = intervention(context, reason);
+        String text = ProjectAuthority.interventionReason(context, reason);
         if (target == null
                 || !"ARCHIVED".equals(lifecycle)
                 || archiveReason == null
@@ -522,7 +524,7 @@ public final class ProjectOwnerService {
             String key,
             String requestId) {
         validate(guard, key);
-        String text = intervention(context, reason);
+        String text = ProjectAuthority.interventionReason(context, reason);
         if (target == null) invalid();
         return browser(
                 actor,
@@ -601,7 +603,7 @@ public final class ProjectOwnerService {
         require(members.change(event, project, c.caller().id(), action, target, reason, at, until));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -615,7 +617,7 @@ public final class ProjectOwnerService {
                                 at,
                                 until)));
         for (UUID recipient : new TreeSet<>(recipients))
-            require(entry.notify(event, recipient, action, at));
+            require(entry.publish(event, recipient, action, at));
         var stored =
                 new ProjectMembershipMapper.Operation(
                         operation,
@@ -789,25 +791,12 @@ public final class ProjectOwnerService {
         }
     }
 
-    private static String intervention(String context, String reason) {
-        if (context == null
-                || !Set.of(
-                                "VIOLATION",
-                                "SECURITY_EVENT",
-                                "OWNER_UNAVAILABLE",
-                                "DISPUTE",
-                                "OWNER_REQUEST")
-                        .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
-    }
-
     private static void validate(Guard guard, String key) {
         if (guard == null
                 || guard.managementVersion() < 0
                 || guard.ownerSetVersion() < 0
-                || !guard.confirmed()
-                || key == null
-                || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
+                || !guard.confirmed()) invalid();
+        org.las.log.api.ContentCommandChecks.validKey(key);
     }
 
     private static int limit(Integer requested) {
@@ -956,5 +945,20 @@ public final class ProjectOwnerService {
 
     private static void readOnly() {
         throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return browser(
+                actor,
+                List.of(),
+                false,
+                false,
+                c -> {
+                    if (!c.caller().member()) return new VisibleWindow<>(List.of(), null);
+                    return ActionItem.page(
+                            owners.pendingActions(c.caller().id(), now(), after, limit + 1),
+                            limit,
+                            time::before);
+                });
     }
 }

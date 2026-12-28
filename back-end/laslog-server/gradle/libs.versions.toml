@@ -1,9 +1,9 @@
 [versions]
-spring-boot = "4.1.1"
+spring-boot = "4.1.3"
 spring-dependency-management = "1.1.7"
-spring-security = "7.1.1"
-jackson = "3.1.7"
-tomcat = "11.0.26"
+spring-security = "7.1.3"
+jackson = "3.1.8"
+tomcat = "11.0.30"
 las-sso-starter = "0.1.0-rc.3"
 mybatis-starter = "4.1.0"
 mybatis-engine = "3.5.20"

@@ -12,6 +12,7 @@ import org.las.log.platform.visitor.infrastructure.VisitorMapper;
 public final class VisitorResourceRegistry {
     private final VisitorMapper mapper;
     private final Map<ScopeType, VisitorResourceOwner> owners;
+    private final Set<String> installed;
 
     public VisitorResourceRegistry(VisitorMapper mapper, List<VisitorResourceOwner> supplied) {
         this.mapper = mapper;
@@ -21,6 +22,10 @@ public final class VisitorResourceRegistry {
                     || owner.type() == null
                     || accepted.putIfAbsent(owner.type(), owner) != null) unavailable();
         owners = Map.copyOf(accepted);
+        installed =
+                owners.keySet().stream()
+                        .map(Enum::name)
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
         validate();
     }
 
@@ -36,19 +41,24 @@ public final class VisitorResourceRegistry {
     }
 
     private VisitorResourceOwner capabilityOwner(VisitorCapability capability) {
-        var owner = owner(capability.scopeType());
+        var owner = installedOwner(capability.scopeType());
         if (!owner.supports(capability)) unavailable();
         return owner;
     }
 
     public VisitorResourceOwner owner(ScopeType type) {
         validate();
+        return installedOwner(type);
+    }
+
+    private VisitorResourceOwner installedOwner(ScopeType type) {
         var owner = owners.get(type);
         if (owner == null) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         return owner;
     }
 
     public VisitorResourceOwner.Scope scope(VisitorCapability capability, UUID id) {
+        validate();
         var scope = capabilityOwner(capability).assignmentScope(id, capability);
         validScope(scope, capability);
         if (!scope.id().equals(id)) unavailable();
@@ -57,8 +67,42 @@ public final class VisitorResourceRegistry {
 
     public VisitorResourceOwner.Resource resource(
             ScopeType resourceType, UUID id, VisitorCapability capability) {
-        capabilityOwner(capability);
-        var resource = owner(resourceType).resolve(id, capability);
+        return read().resource(resourceType, id, capability);
+    }
+
+    Read read() {
+        validate();
+        return new Read();
+    }
+
+    final class Read {
+        private Read() {}
+
+        VisitorResourceOwner.Resource resource(
+                ScopeType resourceType, UUID id, VisitorCapability capability) {
+            capabilityOwner(capability);
+            return validResource(
+                    resourceType,
+                    id,
+                    capability,
+                    installedOwner(resourceType).resolve(id, capability));
+        }
+
+        Map<UUID, VisitorResourceOwner.Resource> serverQualifications(List<UUID> ids) {
+            var capability = VisitorCapability.SERVER_ACCESS_QUALIFY;
+            var type = capability.scopeType();
+            var found = capabilityOwner(capability).resolveBatch(ids, capability);
+            var result = new java.util.LinkedHashMap<UUID, VisitorResourceOwner.Resource>();
+            for (UUID id : ids) result.put(id, validResource(type, id, capability, found.get(id)));
+            return result;
+        }
+    }
+
+    private static VisitorResourceOwner.Resource validResource(
+            ScopeType resourceType,
+            UUID id,
+            VisitorCapability capability,
+            VisitorResourceOwner.Resource resource) {
         if (resource == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
         if (!id.equals(resource.id())) unavailable();
         validScope(resource.scope(), capability);
@@ -78,6 +122,7 @@ public final class VisitorResourceRegistry {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager
                 .isActualTransactionActive()) unavailable();
         validScope(scope, capability);
+        validate();
         capabilityOwner(capability).assignmentsChanged(principal, capability, scope, effective);
         var current = scope(capability, scope.id());
         if (current.type() != scope.type() || !current.id().equals(scope.id())) unavailable();
@@ -92,10 +137,7 @@ public final class VisitorResourceRegistry {
 
     private void validate() {
         Set<String> registered = Set.copyOf(mapper.domains());
-        if (!registered.equals(
-                owners.keySet().stream()
-                        .map(Enum::name)
-                        .collect(java.util.stream.Collectors.toSet()))) unavailable();
+        if (!registered.equals(installed)) unavailable();
     }
 
     private static void version(String value) {

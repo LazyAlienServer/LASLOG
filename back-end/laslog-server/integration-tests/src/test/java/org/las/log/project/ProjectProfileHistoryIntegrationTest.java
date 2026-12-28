@@ -41,7 +41,7 @@ class ProjectProfileHistoryIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void onlyCurrentProfileAdministratorReadsExactManagedProfileHistoryWithoutGeneralAudit() {
+    void currentAdministratorReadsDailyAndExactProfileHistory() {
         UUID project =
                 service.create(
                                 owner,
@@ -80,7 +80,9 @@ class ProjectProfileHistoryIntegrationTest extends ProjectProfileFixture {
                         "Original summary",
                         "Delegated replacement",
                         "Never copied to retained history");
-        code(() -> history.audit(other, project, 20, null), ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(history.audit(other, project, 20, null).items())
+                .extracting(ProjectAuditService.Event::eventId)
+                .containsExactly(events.getFirst().eventId());
         UUID foreign =
                 service.create(owner, "Different project", null, true, key(), "foreign-profile")
                         .projectId();
@@ -104,7 +106,7 @@ class ProjectProfileHistoryIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void profileHistoryNeverFallsBackToMemberOrRoleAssignmentManagement() {
+    void profileHistoryIgnoresHistoricalConfigurationButRequiresCurrentAppointment() {
         UUID project =
                 service.create(owner, "Scoped profile", null, true, key(), "profile-scope")
                         .projectId();
@@ -123,16 +125,12 @@ class ProjectProfileHistoryIntegrationTest extends ProjectProfileFixture {
                 key(),
                 "owner-profile-change");
         jdbc.sql(
-                        "DELETE FROM laslog.project_administrator_capabilities WHERE project_id=:p AND capability='project.profile.update'")
-                .param("p", project)
-                .update();
-        jdbc.sql(
                         "INSERT INTO laslog.project_administrator_capabilities(project_id,capability) VALUES(:p,'project.member.manage'),(:p,'project.role_assignment.manage')")
                 .param("p", project)
                 .update();
-        code(
-                () -> history.history(other, project, "PROFILE", project, 20, null),
-                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(history.history(other, project, "PROFILE", project, 20, null).items())
+                .extracting(ProjectAuditService.Event::action)
+                .containsExactly("PROJECT_PROFILE_CHANGED");
     }
 
     UUID delegateProfile(UUID project) {
@@ -142,10 +140,6 @@ class ProjectProfileHistoryIntegrationTest extends ProjectProfileFixture {
                 .param("p", project)
                 .param("u", id(other))
                 .param("at", at.atOffset(ZoneOffset.UTC))
-                .update();
-        jdbc.sql(
-                        "INSERT INTO laslog.project_administrator_capabilities(project_id,capability) VALUES(:p,'project.profile.update')")
-                .param("p", project)
                 .update();
         UUID assignment = UUID.randomUUID();
         jdbc.sql(

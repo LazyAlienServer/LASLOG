@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.interaction.ContentLikeMapper">
+  <sql id="target"><choose><when test="kind.name() == 'WORK'">liked_work</when><otherwise>liked_post</otherwise></choose></sql>
+  <resultMap id="count" type="org.las.log.interaction.ContentLikeMapper$Count"><constructor>
+    <arg column="id" javaType="java.util.UUID"/><arg column="count" javaType="_long"/><arg column="liked" javaType="_boolean"/>
+  </constructor></resultMap>
+  <select id="counts" resultMap="count" useCache="false" flushCache="true">
+    SELECT <include refid="target"/> AS id, count(*) AS count, bool_or(liker_id=#{viewer}) AS liked
+    FROM laslog.content_likes
+    WHERE <include refid="target"/> IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+      AND NOT laslog.profile_is_suppressed(liker_id)
+    GROUP BY <include refid="target"/>
+  </select>
+  <resultMap id="person" type="org.las.log.interaction.ContentLikes$Person"><constructor>
+    <arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/>
+    <arg column="canonical_handle" javaType="java.lang.String"/><arg column="liked_at" javaType="java.time.Instant"/>
+  </constructor></resultMap>
+  <sql id="disclosableLikers">
+    FROM laslog.content_likes l
+    JOIN laslog.platform_profiles p ON p.principal_id=l.liker_id
+    JOIN laslog.platform_principals i ON i.principal_id=p.principal_id
+    JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=i.issuer AND h.is_current
+    WHERE l.<include refid="target"/>=#{id} AND p.member AND NOT p.suspended AND NOT i.terminal
+      AND NOT laslog.profile_is_suppressed(l.liker_id) AND laslog.people_ready(l.liker_id)
+  </sql>
+  <select id="people" resultMap="person" useCache="false">
+    SELECT p.principal_id,p.display_name,h.canonical_handle,l.liked_at
+    <include refid="disclosableLikers"/>
+    <if test="beforeTime != null">AND (l.liked_at,l.liker_id)&lt;(#{beforeTime},#{beforeId})</if>
+    ORDER BY l.liked_at DESC,l.liker_id DESC LIMIT #{limit}
+  </select>
+  <insert id="like">INSERT INTO laslog.content_likes(<include refid="target"/>,liker_id,liked_at)
+    VALUES(#{id},#{liker},#{at}) ON CONFLICT (liked_work,liked_post,liker_id) DO NOTHING</insert>
+  <delete id="unlike">DELETE FROM laslog.content_likes WHERE <include refid="target"/>=#{id} AND liker_id=#{liker}</delete>
+  <insert id="window">INSERT INTO laslog.content_like_windows(<include refid="target"/>,recipient_id,window_start,event_id)
+    VALUES(#{id},#{recipient},#{start},#{event}) ON CONFLICT (liked_work,liked_post,recipient_id,window_start) DO NOTHING</insert>
+  <resultMap id="window" type="org.las.log.interaction.ContentLikes$Window"><constructor>
+    <arg column="target_id" javaType="java.util.UUID"/><arg column="kind" javaType="org.las.log.interaction.ContentLikes$Kind"/>
+    <arg column="window_start" javaType="java.time.Instant"/>
+  </constructor></resultMap>
+  <select id="windowFor" resultMap="window" useCache="false">
+    SELECT COALESCE(liked_work,liked_post) AS target_id,CASE WHEN liked_work IS NOT NULL THEN 'WORK' ELSE 'PROJECT_POST' END AS kind,window_start
+    FROM laslog.content_like_windows WHERE event_id=#{event} AND recipient_id=#{recipient}
+  </select>
+  <resultMap id="noticeCounts" type="org.las.log.interaction.ContentLikeMapper$NoticeCounts"><constructor>
+    <arg column="current_count" javaType="_long"/><arg column="window_count" javaType="_long"/>
+  </constructor></resultMap>
+  <select id="noticeCounts" resultMap="noticeCounts" useCache="false">
+    SELECT count(*) AS current_count,
+      count(*) FILTER (WHERE liked_at &gt;= #{start} AND liked_at &lt; #{end} AND liker_id&lt;&gt;#{recipient}) AS window_count
+    FROM laslog.content_likes WHERE <include refid="target"/>=#{id}
+      AND NOT laslog.profile_is_suppressed(liker_id)
+  </select>
+  <resultMap id="recentLiker" type="org.las.log.interaction.ContentLikes$RecentLiker"><constructor>
+    <arg column="display_name" javaType="java.lang.String"/><arg column="canonical_handle" javaType="java.lang.String"/>
+  </constructor></resultMap>
+  <select id="recentLikers" resultMap="recentLiker" useCache="false">
+    SELECT p.display_name,h.canonical_handle
+    <include refid="disclosableLikers"/>
+      AND l.liker_id&lt;&gt;#{recipient}
+    ORDER BY l.liked_at DESC,l.liker_id DESC LIMIT 3
+  </select>
+</mapper>

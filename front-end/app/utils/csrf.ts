@@ -1,5 +1,6 @@
 import { isRecord, requestJson } from './api'
 import type { CsrfProof, Fetcher } from './api'
+import { readLoginContext } from './session'
 
 export interface FormProof extends CsrfProof { parameterName: '_csrf' }
 
@@ -13,6 +14,12 @@ export function decodeProof(value: unknown): FormProof {
 
 export function fetchProof(fetcher?: Fetcher) {
   return requestJson('/api/auth/csrf', decodeProof, {}, fetcher)
+}
+
+export function fetchLogoutProof(loginContext: string, signal: AbortSignal) {
+  return requestJson('/api/auth/csrf', (value, response) => ({
+    proof: decodeProof(value), loginContext: readLoginContext(response),
+  }), { headers: { 'X-Laslog-Login-Context': loginContext }, signal })
 }
 
 export function submitLogout(scope: 'current' | 'global', proof: FormProof, document: Document = globalThis.document) {

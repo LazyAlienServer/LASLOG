@@ -2,15 +2,12 @@ import { defineConfig } from '@playwright/test'
 
 const baseURL = `http://127.0.0.1:${process.env.LASLOG_STATIC_TEST_PORT ?? '18091'}`
 
-// Unlike the dev and Minecraft-only configs, all API responses in this group
-// are intercepted by the specs. Start only the generated site, not Nuxt or the BFF.
+// Discover browser specs by default. Only cases that exercise the real Nuxt
+// proxy or fixture-host forwarding belong in the complementary dev run.
 export default defineConfig({
   testDir: './browser',
   outputDir: '../test-results/static',
-  testMatch: [
-    'activity.spec.ts', 'minecraft-confirmation.spec.ts', 'session-management.spec.ts', 'project-creation.spec.ts',
-    'entry.spec.ts', 'people.spec.ts', 'profile.spec.ts', 'servers.spec.ts',
-  ],
+  grepInvert: /@dev-fixture/,
   use: {
     baseURL,
     browserName: 'chromium',

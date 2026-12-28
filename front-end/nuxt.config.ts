@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
   modules: ['@nuxt/eslint'],
-  css: ['~/assets/css/main.css'],
+  css: ['@fontsource/poppins/latin-400.css', '@fontsource/poppins/latin-500.css', '@fontsource/poppins/latin-600.css', '@fontsource/poppins/latin-700.css', '@fontsource/poppins/latin-800.css', '~/assets/css/main.css'],
   app: {
     head: {
       title: 'LAS LOG',
@@ -16,6 +16,7 @@ export default defineNuxtConfig({
         { name: 'robots', content: 'noindex, nofollow' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      script: [{ src: '/brand/theme.js', tagPriority: 'critical' }],
     },
   },
   nitro: { devProxy: createDevProxy(process.env.LASLOG_DEV_BFF_TARGET) },

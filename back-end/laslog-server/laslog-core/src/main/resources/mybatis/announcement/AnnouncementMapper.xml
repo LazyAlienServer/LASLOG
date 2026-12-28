@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.announcement.AnnouncementMapper">
  <resultMap id="row" type="org.las.log.announcement.AnnouncementMapper$Row"><constructor><arg column="announcement_id" javaType="java.util.UUID"/><arg column="scope_kind" javaType="java.lang.String"/><arg column="server_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/><arg column="state" javaType="java.lang.String"/><arg column="ever_published" javaType="_boolean"/><arg column="current_revision" javaType="java.util.UUID"/><arg column="priority" javaType="java.lang.String"/><arg column="requires_ack" javaType="_boolean"/><arg column="visitor_admission" javaType="_boolean"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="pin_position" javaType="java.lang.Integer"/><arg column="version" javaType="_long"/><arg column="created_at" javaType="java.time.Instant"/><arg column="updated_at" javaType="java.time.Instant"/><arg column="withdrawn_at" javaType="java.time.Instant"/><arg column="withdrawal_explanation" javaType="java.lang.String"/><arg column="withdrawal_audit_id" javaType="java.util.UUID"/></constructor></resultMap>
- <resultMap id="text" type="org.las.log.announcement.AnnouncementMapper$Text"><constructor><arg column="announcement_id" javaType="java.util.UUID"/><arg column="title" javaType="java.lang.String"/><arg column="body" javaType="java.lang.String"/><arg column="base_revision" javaType="java.util.UUID"/><arg column="updated_at" javaType="java.time.Instant"/></constructor></resultMap>
+ <resultMap id="text" type="org.las.log.announcement.AnnouncementDraft"><constructor><arg column="announcement_id" javaType="java.util.UUID"/><arg column="title" javaType="java.lang.String"/><arg column="body" javaType="java.lang.String"/><arg column="base_revision" javaType="java.util.UUID"/><arg column="updated_at" javaType="java.time.Instant"/></constructor></resultMap>
  <resultMap id="revision" type="org.las.log.announcement.AnnouncementMapper$Revision"><constructor><arg column="revision_id" javaType="java.util.UUID"/><arg column="announcement_id" javaType="java.util.UUID"/><arg column="ordinal" javaType="_long"/><arg column="title" javaType="java.lang.String"/><arg column="body" javaType="java.lang.String"/><arg column="published_at" javaType="java.time.Instant"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/></constructor></resultMap>
  <resultMap id="ack" type="org.las.log.announcement.AnnouncementMapper$Ack"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="acknowledged_at" javaType="java.time.Instant"/></constructor></resultMap>
  <resultMap id="operation" type="org.las.log.announcement.AnnouncementMapper$Operation"><constructor><arg column="operation_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/><arg column="announcement_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/><arg column="target_id" javaType="java.util.UUID"/><arg column="outcome" javaType="java.lang.String"/><arg column="version" javaType="java.lang.Long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/></constructor></resultMap>
@@ -12,11 +12,75 @@
  <select id="lock" resultMap="row" useCache="false">SELECT * FROM laslog.announcements WHERE announcement_id=#{id} FOR UPDATE</select>
  <insert id="insert">INSERT INTO laslog.announcements VALUES(#{announcementId},#{scopeKind},#{serverId},#{projectId},#{state},#{everPublished},#{currentRevision},#{priority},#{requiresAck},#{visitorAdmission},#{expiresAt},#{pinPosition},#{version},#{createdAt},#{updatedAt},#{withdrawnAt},#{withdrawalExplanation},#{withdrawalAuditId})</insert>
  <update id="update">UPDATE laslog.announcements SET state=#{state},ever_published=#{everPublished},current_revision=#{currentRevision},priority=#{priority},requires_ack=#{requiresAck},visitor_admission=#{visitorAdmission},expires_at=#{expiresAt},pin_position=#{pinPosition},version=version+1,updated_at=#{updatedAt},withdrawn_at=#{withdrawnAt},withdrawal_explanation=#{withdrawalExplanation},withdrawal_audit_id=#{withdrawalAuditId} WHERE announcement_id=#{announcementId} AND version=#{version}</update>
+ <sql id="publishedPreviewWindow">
+  FROM laslog.announcements WHERE <include refid="scope"/> AND state='PUBLISHED'
+  AND (expires_at IS NULL OR expires_at&gt;#{at}) <if test="!member">AND visitor_admission</if>
+  ORDER BY pin_position ASC NULLS LAST,updated_at DESC,announcement_id DESC LIMIT #{limit}
+ </sql>
+ <select id="publishedPreview" resultMap="row" useCache="false">
+  SELECT * <include refid="publishedPreviewWindow"/>
+ </select>
+ <resultMap id="publishedCandidate" type="org.las.log.announcement.AnnouncementMapper$PublishedCandidate">
+  <constructor>
+   <idArg column="announcement_id" javaType="java.util.UUID"/>
+   <arg column="scope_kind" javaType="java.lang.String"/>
+   <arg column="server_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/>
+   <arg column="visitor_admission" javaType="_boolean"/><arg column="expires_at" javaType="java.time.Instant"/>
+   <arg column="priority" javaType="java.lang.String"/><arg column="updated_at" javaType="java.time.Instant"/>
+   <arg column="version" javaType="_long"/>
+  </constructor>
+ </resultMap>
+ <select id="publishedCardCandidates" resultMap="publishedCandidate" useCache="false">
+  SELECT announcement_id,scope_kind,server_id,project_id,visitor_admission,expires_at,priority,updated_at,version
+  <include refid="publishedPreviewWindow"/>
+ </select>
  <select id="draft" resultMap="text" useCache="false">SELECT * FROM laslog.announcement_drafts WHERE announcement_id=#{id}</select>
+ <resultMap id="pageText" type="org.las.log.announcement.AnnouncementMapper$PageText">
+  <constructor>
+   <arg column="announcement_id" javaType="java.util.UUID"/>
+   <arg column="title" javaType="java.lang.String"/>
+   <arg column="body" javaType="java.lang.String"/>
+   <arg column="reference_content" javaType="_boolean"/>
+  </constructor>
+ </resultMap>
+ <sql id="currentTitle">CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END AS title</sql>
+ <sql id="pageTextSource">
+  FROM laslog.announcements a
+  LEFT JOIN laslog.announcement_revisions r ON r.announcement_id=a.announcement_id AND r.revision_id=a.current_revision
+  LEFT JOIN laslog.announcement_drafts d ON d.announcement_id=a.announcement_id AND a.current_revision IS NULL
+ </sql>
+ <sql id="pageTextRows">
+  WHERE a.state &lt;&gt; 'WITHDRAWN' AND (a.announcement_id,a.version) IN
+  <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.announcementId},#{row.version})</foreach>
+ </sql>
+ <select id="pageTexts" resultMap="pageText" useCache="false">
+  SELECT a.announcement_id, <include refid="currentTitle"/>,
+         CASE WHEN doc.document_id IS NOT NULL THEN '' WHEN a.current_revision IS NULL THEN d.body ELSE r.body END AS body,
+         doc.document_id IS NOT NULL AS reference_content
+  <include refid="pageTextSource"/>
+  LEFT JOIN laslog.reference_documents doc ON doc.source_id=a.announcement_id AND doc.announcement_revision=a.current_revision
+  <include refid="pageTextRows"/>
+ </select>
+ <resultMap id="publishedTitle" type="org.las.log.announcement.AnnouncementMapper$PublishedTitle">
+  <constructor>
+   <idArg column="announcement_id" javaType="java.util.UUID"/>
+   <arg column="title" javaType="java.lang.String"/>
+  </constructor>
+ </resultMap>
+ <select id="publishedCardTitles" resultMap="publishedTitle" useCache="false">
+  SELECT a.announcement_id, <include refid="currentTitle"/>
+  <include refid="pageTextSource"/>
+  <include refid="pageTextRows"/>
+ </select>
  <insert id="draftPut">INSERT INTO laslog.announcement_drafts VALUES(#{announcementId},#{title},#{body},#{baseRevision},#{updatedAt}) ON CONFLICT(announcement_id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,updated_at=EXCLUDED.updated_at WHERE laslog.announcement_drafts.base_revision IS NOT DISTINCT FROM EXCLUDED.base_revision</insert>
  <delete id="draftDelete">DELETE FROM laslog.announcement_drafts WHERE announcement_id=#{id}</delete>
  <select id="revision" resultMap="revision" useCache="false">SELECT * FROM laslog.announcement_revisions WHERE revision_id=#{id}</select>
- <insert id="revisionInsert">INSERT INTO laslog.announcement_revisions VALUES(#{revisionId},#{announcementId},#{ordinal},#{title},#{body},#{publishedAt},#{endedAt},#{retainUntil})</insert>
+ <insert id="revisionInsert">
+     INSERT INTO laslog.announcement_revisions(
+         revision_id,announcement_id,ordinal,title,body,published_at,ended_at,retain_until,search_summary)
+     VALUES(#{revision.revisionId},#{revision.announcementId},#{revision.ordinal},#{revision.title},
+         #{revision.body},#{revision.publishedAt},#{revision.endedAt},#{revision.retainUntil},#{summary})
+ </insert>
  <update id="endRevision">UPDATE laslog.announcement_revisions SET ended_at=#{at},retain_until=#{until} WHERE revision_id=#{id} AND ended_at IS NULL</update>
  <select id="list" resultMap="row" useCache="false">SELECT * FROM laslog.announcements WHERE <include refid="scope"/><if test="after != null"> AND announcement_id&gt;#{after}</if> ORDER BY announcement_id LIMIT #{limit}</select>
  <select id="scopeLock" resultType="boolean">SELECT pg_advisory_xact_lock(hashtextextended('ANNOUNCEMENT:'||#{scope}||':'||COALESCE(CAST(#{id} AS text),''),0)) IS NOT NULL</select>
@@ -32,19 +96,29 @@
  <select id="operationGet" resultMap="operation">SELECT * FROM laslog.announcement_operations WHERE operation_id=#{id} AND actor_id=#{actor}</select>
  <insert id="keyInsert">INSERT INTO laslog.announcement_operation_keys VALUES(#{actor},#{key},#{operation},#{fingerprint},#{at},#{at}+interval '86400 seconds')</insert>
  <insert id="audit">INSERT INTO laslog.announcement_changes VALUES(#{event},#{id},#{actor},#{action},#{target},#{reason},#{at},#{until})</insert>
- <select id="recipients" resultType="java.util.UUID">SELECT p.principal_id FROM laslog.platform_principals p JOIN laslog.platform_profiles profile USING(principal_id) WHERE NOT p.terminal AND NOT profile.suspended ORDER BY p.principal_id</select>
- <select id="audienceCandidates" resultMap="org.las.log.authorization.infrastructure.AuthorizationFactsMapper.facts" useCache="false">SELECT <include refid="org.las.log.authorization.infrastructure.AuthorizationFactsMapper.fields"/> FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id) WHERE NOT i.terminal AND NOT p.suspended <if test="after != null">AND i.principal_id&gt;#{after}</if> ORDER BY i.principal_id LIMIT #{limit}</select>
- <resultMap id="acknowledgementRow" type="org.las.log.announcement.AnnouncementAcknowledgementRow"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="acknowledged" javaType="_boolean"/><arg column="acknowledged_at" javaType="java.time.Instant"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/><arg column="kind" javaType="java.lang.String"/></constructor></resultMap>
- <select id="ackPage" resultMap="acknowledgementRow" useCache="false">
-   SELECT p.principal_id,a.acknowledged_at IS NOT NULL AS acknowledged,a.acknowledged_at,
-     CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE h.canonical_handle END AS handle,
-     CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE f.display_name END AS display_name,
-     NOT laslog.profile_is_suppressed(p.principal_id) AND EXISTS(SELECT FROM laslog.profile_avatars av WHERE av.principal_id=p.principal_id) AS has_avatar,
-     CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN 'DELETED_USER' WHEN f.member THEN 'MEMBER' WHEN f.principal_id IS NOT NULL THEN 'VISITOR' ELSE 'UNENTERED' END AS kind
-   FROM laslog.platform_principals p LEFT JOIN laslog.platform_profiles f USING(principal_id)
-   LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current
-   LEFT JOIN laslog.announcement_acknowledgements a ON a.revision_id=#{revision} AND a.principal_id=p.principal_id
-   WHERE p.principal_id IN <foreach collection="principals" item="principal" open="(" separator="," close=")">#{principal}</foreach>
-   ORDER BY p.principal_id
- </select>
+
+    <resultMap id="pendingAction" type="org.las.log.announcement.AnnouncementMapper$PendingAction">
+        <constructor>
+            <arg column="announcement_id" javaType="java.util.UUID"/>
+            <arg column="scope_kind" javaType="java.lang.String"/>
+            <arg column="server_id" javaType="java.util.UUID"/>
+            <arg column="project_id" javaType="java.util.UUID"/>
+            <arg column="visitor_admission" javaType="_boolean"/>
+            <arg column="current_revision" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <select id="pendingActions" resultMap="pendingAction" useCache="false" flushCache="true">
+        SELECT a.announcement_id,a.scope_kind,a.server_id,a.project_id,a.visitor_admission,a.current_revision,r.title,a.updated_at,a.expires_at,a.version
+        FROM laslog.announcements a JOIN laslog.announcement_revisions r
+            ON r.announcement_id=a.announcement_id AND r.revision_id=a.current_revision
+        WHERE a.state='PUBLISHED' AND a.requires_ack AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+            AND NOT EXISTS(SELECT FROM laslog.announcement_acknowledgements x
+                WHERE x.revision_id=a.current_revision AND x.principal_id=#{principal})
+        <if test="after != null">AND a.announcement_id&gt;#{after}</if>
+        ORDER BY a.announcement_id LIMIT #{limit}
+    </select>
 </mapper>

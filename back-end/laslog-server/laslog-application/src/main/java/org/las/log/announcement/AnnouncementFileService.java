@@ -1,54 +1,59 @@
 package org.las.log.announcement;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.ContentFileName;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinAttachmentType;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.work.*;
 
 /**
  * Receives bytes outside DB transactions; references commit only after a fresh caller/scope check.
  */
 public final class AnnouncementFileService {
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper announcements;
     private final AnnouncementFileMapper files;
-    private final ContentFileMapper catalog;
+
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
-    private final AnnouncementFileType types;
-    private final WorkText names;
+    private final BulletinAttachmentType types;
     private final org.las.log.time.TimeAuthority time;
     private final AnnouncementService commands;
-    private final WorkCommands commandAudit;
+    private final ContentCommandAudit commandAudit;
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
 
     public AnnouncementFileService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper announcements,
             AnnouncementFileMapper files,
-            ContentFileMapper catalog,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            AnnouncementFileType types,
-            WorkText names,
+            BulletinAttachmentType types,
             org.las.log.time.TimeAuthority time,
             AnnouncementService commands,
-            WorkCommands commandAudit,
+            ContentCommandAudit commandAudit,
             org.las.log.identity.session.PasswordEvidenceCustody passwords) {
         this.access = access;
         this.authority = authority;
         this.announcements = announcements;
         this.files = files;
-        this.catalog = catalog;
+
         this.store = store;
         this.coordinator = coordinator;
         this.types = types;
-        this.names = names;
         this.time = time;
         this.commands = commands;
         this.commandAudit = commandAudit;
@@ -83,7 +88,7 @@ public final class AnnouncementFileService {
             String request,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {
         validKey(key);
-        String filename = names.fileName(name);
+        String filename = ContentFileName.require(name);
         if (size < 1 || size > 20_000_000) throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
         String fingerprint = hash("FILE_UPLOAD", id, name, media, size, intervention);
         var prior =
@@ -113,47 +118,57 @@ public final class AnnouncementFileService {
             }
             String actual;
             try (var lease = store.pinRead(file, size, received.sha256())) {
-                actual = types.validate(filename, media, lease);
+                actual = types.validate(filename, media, lease::open);
             }
-            return caller(
-                    actor,
-                    intervention,
-                    c -> {
-                        var owner = mutable(c, id, intervention);
-                        var replay = commands.replay(c, key, fingerprint);
-                        if (replay != null) return replay;
-                        capacity(id, size);
-                        var descriptor =
-                                new AnnouncementFileMapper.File(
+            var receipt =
+                    caller(
+                            actor,
+                            intervention,
+                            c -> {
+                                var owner = mutable(c, id, intervention);
+                                var replay = commands.replay(c, key, fingerprint);
+                                if (replay != null) return replay;
+                                capacity(id, size);
+                                var descriptor =
+                                        new AnnouncementFileMapper.File(
+                                                file,
+                                                id,
+                                                filename,
+                                                actual,
+                                                size,
+                                                received.sha256(),
+                                                store.storeId());
+                                required(files.blob(descriptor, time.instant()));
+                                required(files.insert(descriptor, c.caller().id()));
+                                required(files.attach(id, file));
+                                mutable(c, id, intervention);
+                                commands.record(
+                                        c,
+                                        owner,
+                                        "ANNOUNCEMENT_FILE_UPLOADED",
                                         file,
-                                        id,
-                                        filename,
-                                        actual,
-                                        size,
-                                        received.sha256(),
-                                        store.storeId());
-                        required(files.blob(descriptor, time.instant()));
-                        required(files.insert(descriptor, c.caller().id()));
-                        required(files.attach(id, file));
-                        mutable(c, id, intervention);
-                        commands.record(
-                                c,
-                                owner,
-                                "ANNOUNCEMENT_FILE_UPLOADED",
-                                file,
-                                intervention,
-                                request,
-                                false);
-                        return commands.store(
-                                c, owner, "ANNOUNCEMENT_FILE_UPLOADED", file, key, fingerprint);
-                    });
+                                        intervention,
+                                        request,
+                                        false);
+                                return commands.store(
+                                        c,
+                                        owner,
+                                        "ANNOUNCEMENT_FILE_UPLOADED",
+                                        file,
+                                        key,
+                                        fingerprint);
+                            });
+            permit.completed();
+            if (file.equals(receipt.targetId()))
+                store.queueVariants(file, size, received.sha256(), actual);
+            return receipt;
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_TRANSFER_FAILED);
         }
     }
 
     private AnnouncementMapper.Row mutable(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             UUID id,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {
         var row = authority.manage(c.caller(), id, true, intervention);
@@ -184,7 +199,7 @@ public final class AnnouncementFileService {
                     if (row.state().equals("WITHDRAWN")) missing();
                     var allowed =
                             new HashSet<>(
-                                    draft
+                                    draft || row.state().equals("DRAFT")
                                             ? files.draft(id)
                                             : row.currentRevision() == null
                                                     ? List.<UUID>of()
@@ -195,8 +210,12 @@ public final class AnnouncementFileService {
                 });
     }
 
-    public WorkFileService.OpenedFile open(
-            EntryActor actor, UUID id, UUID file, WorkFileReadScope scope) {
+    public OpenedContentFile open(
+            EntryActor actor,
+            UUID id,
+            UUID file,
+            ContentFileStore.Variant variant,
+            ContentFileReadScope scope) {
         var selected =
                 access.withCaller(
                         actor,
@@ -218,23 +237,29 @@ public final class AnnouncementFileService {
                                                             new ApiException(
                                                                     ApiErrorCode
                                                                             .RESOURCE_NOT_FOUND));
-                            scope.acquire();
-                            var lease =
-                                    store.pinRead(file, selectedFile.size(), selectedFile.sha256());
-                            scope.adopt(lease, c.proof(), c.deadline());
+                            scope.adopt(
+                                    c.caller().id(),
+                                    store.selectRead(
+                                            file,
+                                            selectedFile.size(),
+                                            selectedFile.sha256(),
+                                            selectedFile.mediaType(),
+                                            variant),
+                                    c.proof(),
+                                    c.deadline());
                             authority.read(c.caller(), id);
                             return selectedFile;
                         });
         try {
             scope.preflight();
-            return new WorkFileService.OpenedFile(
-                    new PinnedWorkFileResource(
-                            scope, file, selected.displayName(), selected.size()),
+            if (variant != null && !scope.derived()) {
+                scope.requireRaster(selected.mediaType());
+                store.queueVariants(file, selected.size(), selected.sha256(), selected.mediaType());
+            }
+            return scope.response(
                     selected.displayName(),
-                    selected.size(),
-                    selected.sha256(),
                     selected.mediaType(),
-                    WorkFileService.ReadMode.ATTACHMENT);
+                    variant == null ? ReadMode.ATTACHMENT : ReadMode.INLINE);
         } catch (IOException unavailable) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }
@@ -261,7 +286,7 @@ public final class AnnouncementFileService {
     private <T> T caller(
             EntryActor actor,
             org.las.log.project.ProjectAuthority.InterventionContext intervention,
-            java.util.function.Function<WorkAccess.Context, T> action) {
+            java.util.function.Function<ContentAccess.Context, T> action) {
         return access.withCaller(
                 actor,
                 List.of(),

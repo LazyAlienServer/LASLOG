@@ -3,8 +3,8 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 
 /**
@@ -13,7 +13,7 @@ import org.las.log.server.infrastructure.*;
  */
 public final class MemberInvitationEntitlementOwner implements MemberInvitationOwner {
     private final MemberInvitationMapper mapper;
-    private final EntryMapper entry;
+    private final MemberInvitationOwner.Eligibility entry;
     private final ServerMapper servers;
     private final RuleAcceptanceMapper acceptances;
     private final WhitelistApplicationMapper applications;
@@ -24,7 +24,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
 
     public MemberInvitationEntitlementOwner(
             MemberInvitationMapper mapper,
-            EntryMapper entry,
+            MemberInvitationOwner.Eligibility entry,
             ServerMapper servers,
             RuleAcceptanceMapper acceptances,
             WhitelistApplicationMapper applications,
@@ -46,7 +46,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
     @Override
     public void capture(UUID invitation, List<Grant> grants, String reason) {
         transaction();
-        var source = entry.invitation(invitation);
+        var source = entry.membershipIssue(invitation);
         if (source == null || !source.kind().equals("MEMBER_INVITATION") || grants.isEmpty())
             unavailable();
         for (var grant : grants) checkIssue(grant);
@@ -123,18 +123,12 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
 
     @Override
     public void preflight(
-            EntryActor actor,
-            UUID principal,
-            EntryMapper.Invitation invitation,
-            List<Consent> consents) {
+            EntryActor actor, UUID principal, Issue invitation, List<Consent> consents) {
         checked(actor, principal, invitation, consents);
     }
 
     private List<MemberInvitationMapper.Snapshot> checked(
-            EntryActor actor,
-            UUID principal,
-            EntryMapper.Invitation invitation,
-            List<Consent> consents) {
+            EntryActor actor, UUID principal, Issue invitation, List<Consent> consents) {
         transaction();
         var profile = entry.profile(principal);
         var identity = entry.findPrincipal(actor.issuer(), actor.subject());
@@ -145,7 +139,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
                 || identity == null
                 || !identity.id().equals(principal)
                 || identity.terminal()
-                || entry.redemption(invitation.id(), principal) == null
+                || !entry.redeemed(invitation.id(), principal)
                 || !invitation.kind().equals("MEMBER_INVITATION")
                 || seal == null
                 || !seal.issuerPrincipalId().equals(invitation.issuerId())) unavailable();
@@ -165,7 +159,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
     public List<UUID> apply(
             EntryActor actor,
             UUID principal,
-            EntryMapper.Invitation invitation,
+            Issue invitation,
             List<Consent> consents,
             String requestId) {
         var rows = checked(actor, principal, invitation, consents);
@@ -188,7 +182,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
                 require(acceptances.insert(acceptance));
                 require(
                         entry.audit(
-                                new EntryMapper.Audit(
+                                new PlatformJournal.Audit(
                                         event,
                                         actor.issuer(),
                                         actor.subject(),
@@ -201,7 +195,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
                                         requestId,
                                         time,
                                         time.atOffset(ZoneOffset.UTC).plusYears(2).toInstant())));
-                require(entry.notify(event, principal, "SERVER_RULES_ACCEPTED", time));
+                require(entry.publish(event, principal, "SERVER_RULES_ACCEPTED", time));
             }
             Instant time = now();
             UUID id = BusinessIds.at(time);

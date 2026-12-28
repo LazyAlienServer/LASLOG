@@ -7,14 +7,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.api.text.InputText;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,8 +47,8 @@ public final class ProjectVisibilityService {
     private final ProjectVisibilityMapper settings;
     private final ProjectMembershipMapper members;
     private final ProjectMapper projects;
-    private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final PlatformMutation entry;
+    private final AuthorizationSubjects facts;
     private final BrowserLoginAuthority loginAuthority;
     private final TimeAuthority time;
     private final String issuer;
@@ -57,8 +58,8 @@ public final class ProjectVisibilityService {
             ProjectVisibilityMapper settings,
             ProjectMembershipMapper members,
             ProjectMapper projects,
-            EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
@@ -248,6 +249,34 @@ public final class ProjectVisibilityService {
                 });
     }
 
+    public OperationImpact archiveImpact(EntryActor actor, UUID project, boolean intervention) {
+        return browser(
+                actor,
+                false,
+                c -> {
+                    if (intervention) platform(c);
+                    var row = intervention ? review(c, project, true) : owner(c, project, true);
+                    lifecycleTransition(row, "ARCHIVED");
+                    var at = now();
+                    return new OperationImpact(
+                                    intervention
+                                            ? "PROJECT_ARCHIVE_INTERVENTION"
+                                            : "PROJECT_ARCHIVE",
+                                    project,
+                                    project,
+                                    List.of(
+                                            Long.toString(row.managementVersion()),
+                                            Long.toString(row.ownerSetVersion())),
+                                    OperationImpact.deadline(at),
+                                    List.of(
+                                            OperationImpact.change("PROJECT_ARCHIVE"),
+                                            OperationImpact.preserved(
+                                                    "PROJECT_ARCHIVE_RETAINS_RELATIONSHIPS"),
+                                            OperationImpact.unknown("PROJECT_AUDIENCE_TOTALS")))
+                            .current(now());
+                });
+    }
+
     public ProjectMembershipService.Receipt archive(
             EntryActor actor, UUID project, Guard guard, String match, String key, String request) {
         return lifecycle(actor, project, "ARCHIVED", guard, match, key, request);
@@ -276,9 +305,7 @@ public final class ProjectVisibilityService {
                     if (prior != null) return prior;
                     var p = owner(c, project, true);
                     versions(p, guard, match);
-                    barrier(p);
-                    if (suspended(p)) readOnly();
-                    if (p.lifecycle().equals(value)) conflict();
+                    lifecycleTransition(p, value);
                     require(settings.lifecycle(project, value));
                     Instant at = now();
                     return complete(
@@ -478,9 +505,7 @@ public final class ProjectVisibilityService {
                     if (prior != null) return prior;
                     var p = review(c, project, true);
                     versions(p, guard, match);
-                    barrier(p);
-                    if (suspended(p)) readOnly();
-                    if (p.lifecycle().equals(value)) conflict();
+                    lifecycleTransition(p, value);
                     require(settings.lifecycle(project, value));
                     Instant at = now();
                     return complete(
@@ -561,7 +586,7 @@ public final class ProjectVisibilityService {
             String key,
             String request) {
         validKey(key, confirmed);
-        String text = ServerText.text(reason, 512, true, false);
+        String text = InputText.text(reason, 512, true, false);
         return browser(
                 actor,
                 true,
@@ -611,7 +636,7 @@ public final class ProjectVisibilityService {
                                     retain(at)));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             issuer,
                                             actor.subject(),
@@ -624,7 +649,7 @@ public final class ProjectVisibilityService {
                                             request,
                                             at,
                                             retain(at))));
-                    require(entry.notify(event, principal, action, at));
+                    require(entry.publish(event, principal, action, at));
                     return store(c, null, principal, action, 0, 0, key, fingerprint, at);
                 });
     }
@@ -653,7 +678,7 @@ public final class ProjectVisibilityService {
                         retain(at)));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -667,7 +692,7 @@ public final class ProjectVisibilityService {
                                 at,
                                 retain(at))));
         for (UUID recipient : new TreeSet<>(members.owners(p.projectId())))
-            require(entry.notify(event, recipient, action, at));
+            require(entry.publish(event, recipient, action, at));
         return store(
                 c,
                 p.projectId(),
@@ -771,6 +796,12 @@ public final class ProjectVisibilityService {
                         principal, row.imposed(), row.until(), Long.toString(row.revision()));
     }
 
+    private void lifecycleTransition(ProjectMapper.Row p, String value) {
+        barrier(p);
+        if (suspended(p)) readOnly();
+        if (p.lifecycle().equals(value)) conflict();
+    }
+
     private void mutable(ProjectMapper.Row p) {
         barrier(p);
         if (!p.lifecycle().equals("ACTIVE") || suspended(p)) readOnly();
@@ -865,7 +896,7 @@ public final class ProjectVisibilityService {
                                         retain(at)));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -907,7 +938,7 @@ public final class ProjectVisibilityService {
                                 "DISPUTE",
                                 "OWNER_REQUEST")
                         .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
+        return InputText.text(reason, 512, true, false);
     }
 
     private static void validate(Guard g, String key) {

@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.ServerQueueMapper">
+    <resultMap id="summary" type="org.las.log.server.infrastructure.ServerQueueMapper$Summary"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="intake" javaType="java.lang.String"/>
+        <arg column="applications" javaType="_long"/><arg column="appeals" javaType="_long"/>
+        <arg column="administrators" javaType="_long"/><arg column="recheck_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="row" type="org.las.log.server.infrastructure.ServerQueueMapper$Row"><constructor>
+        <arg column="id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="state" javaType="java.lang.String"/>
+        <arg column="kind" javaType="java.lang.String"/><arg column="at" javaType="java.time.Instant"/>
+        <arg column="expires_at" javaType="java.time.Instant"/><arg column="recheck_at" javaType="java.time.Instant"/>
+        <arg column="related_id" javaType="java.util.UUID"/>
+    </constructor></resultMap>
+    <resultMap id="ledger" type="org.las.log.server.infrastructure.ServerQueueMapper$LedgerRow"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="source_count" javaType="_long"/><arg column="effective_until" javaType="java.time.Instant"/>
+        <arg column="recheck_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="scopeIds">
+        <foreach collection="w.scope" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </sql>
+    <sql id="subject">
+        JOIN laslog.platform_principals u USING(principal_id)
+        JOIN laslog.platform_profiles p USING(principal_id)
+    </sql>
+    <sql id="subjectVisible">
+        <!-- Set-oriented equivalent of profile_is_suppressed for the already-joined principal. -->
+        u.issuer=#{w.issuer} AND NOT u.terminal
+        AND NOT EXISTS (SELECT 1 FROM laslog.project_trusted_deleted_subjects d
+            WHERE d.issuer=u.issuer AND d.subject=u.subject)
+        AND NOT EXISTS (SELECT 1 FROM laslog.personal_work_suppression_roots r
+            WHERE r.principal_id=u.principal_id)
+    </sql>
+    <sql id="subjectFilter">
+        <if test="w.principal != null">AND u.principal_id=#{w.principal}</if>
+        <if test="w.search != null">
+            AND (strpos(lower(p.display_name), lower(#{w.search})) &gt; 0 OR EXISTS (
+                SELECT 1 FROM laslog.profile_handle_claims h WHERE h.principal_id=u.principal_id
+                AND h.issuer=u.issuer AND h.is_current AND strpos(lower(h.canonical_handle), lower(#{w.search})) &gt; 0))
+        </if>
+    </sql>
+    <sql id="liveAdministrator">
+        a.state='ACTIVE' AND a.created_at&lt;=#{w.time} AND (a.expires_at IS NULL OR a.expires_at&gt;#{w.time})
+        AND p.member AND NOT p.suspended
+    </sql>
+    <sql id="liveBan">
+        b.state='ACTIVE' AND b.created_at&lt;=#{w.time} AND (b.expires_at IS NULL OR b.expires_at&gt;#{w.time})
+    </sql>
+    <resultMap id="pending" type="org.las.log.server.infrastructure.ServerQueueMapper$Pending"><constructor>
+        <arg column="applications" javaType="_long"/><arg column="appeals" javaType="_long"/>
+        <arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="pendingApplications">
+        SELECT a.server_id,a.principal_id FROM page JOIN laslog.whitelist_applications a USING(server_id)
+        WHERE page.state='ACTIVE' AND a.state='SUBMITTED'
+    </sql>
+    <sql id="pendingAppeals">
+        SELECT a.server_id,a.principal_id,a.ban_id FROM page JOIN laslog.server_ban_appeals a USING(server_id)
+        WHERE a.state='SUBMITTED'
+    </sql>
+    <sql id="visibleApplications">
+        FROM pending_applications <include refid="subject"/>
+        WHERE NOT p.suspended AND <include refid="subjectVisible"/>
+    </sql>
+    <sql id="visibleAppeals">
+        FROM pending_appeals a <include refid="subject"/>
+        JOIN laslog.server_bans b ON (b.ban_id,b.server_id,b.principal_id)=(a.ban_id,a.server_id,a.principal_id)
+        WHERE <include refid="liveBan"/> AND <include refid="subjectVisible"/>
+    </sql>
+    <select id="pending" resultMap="pending" useCache="false">
+        WITH page AS MATERIALIZED (
+            SELECT server_id,state FROM laslog.managed_servers WHERE server_id IN <include refid="scopeIds"/>
+        ), pending_applications AS (<include refid="pendingApplications"/>),
+        pending_appeals AS (<include refid="pendingAppeals"/>)
+        SELECT applications.n applications, appeals.n appeals, appeals.expires_at
+        FROM (SELECT count(*) n <include refid="visibleApplications"/>) applications
+        CROSS JOIN (SELECT count(*) n, min(b.expires_at) expires_at <include refid="visibleAppeals"/>) appeals
+    </select>
+    <select id="summary" resultMap="summary" useCache="false">
+        WITH page AS MATERIALIZED (
+            SELECT server_id,name,state,application_intake AS intake FROM laslog.managed_servers
+            WHERE server_id IN <include refid="scopeIds"/>
+            <if test="w.afterId != null">AND server_id&gt;#{w.afterId}</if>
+            <if test="w.state != null">AND state=#{w.state}</if>
+            <if test="w.kind != null">AND application_intake=#{w.kind}</if>
+            <if test="w.search != null">AND strpos(lower(name),lower(#{w.search}))&gt;0</if>
+            ORDER BY server_id LIMIT #{w.size}
+        ), pending_applications AS MATERIALIZED (<include refid="pendingApplications"/>),
+        applications AS (
+            SELECT server_id, count(*) n <include refid="visibleApplications"/>
+            GROUP BY server_id
+        ), pending_appeals AS MATERIALIZED (<include refid="pendingAppeals"/>),
+        appeals AS (
+            SELECT a.server_id, count(*) n, min(b.expires_at) cutoff <include refid="visibleAppeals"/>
+            GROUP BY a.server_id
+        ), administrators AS (
+            SELECT server_id, count(*) n, min(a.expires_at) cutoff FROM page
+            JOIN laslog.server_administrator_assignments a USING(server_id) <include refid="subject"/>
+            WHERE <include refid="liveAdministrator"/> AND <include refid="subjectVisible"/>
+            GROUP BY server_id
+        )
+        SELECT page.*,coalesce(applications.n,0) applications,coalesce(appeals.n,0) appeals,
+            coalesce(administrators.n,0) administrators,least(appeals.cutoff,administrators.cutoff) recheck_at
+        FROM page LEFT JOIN applications USING(server_id) LEFT JOIN appeals USING(server_id)
+        LEFT JOIN administrators USING(server_id) ORDER BY page.server_id
+    </select>
+    <select id="records" resultMap="row" useCache="false">
+        SELECT item.* FROM (
+        <choose>
+            <when test="view.name() == 'APPLICATIONS'">
+                SELECT a.application_id id,a.server_id,a.principal_id,a.state,
+                    CASE WHEN a.renewal_entitlement_id IS NULL THEN 'INITIAL' ELSE 'RENEWAL' END kind,
+                    a.submitted_at at,NULL::timestamptz expires_at,NULL::timestamptz recheck_at,a.renewal_entitlement_id related_id
+                FROM laslog.whitelist_applications a <include refid="subject"/>
+                JOIN laslog.managed_servers m USING(server_id)
+                WHERE a.server_id IN <include refid="scopeIds"/> AND m.state='ACTIVE'
+                AND (a.state&lt;&gt;'SUBMITTED' OR NOT p.suspended)
+                <if test="w.state != null">AND a.state=#{w.state}</if>
+                <choose>
+                    <when test="w.kind == 'INITIAL'">AND a.renewal_entitlement_id IS NULL</when>
+                    <when test="w.kind == 'RENEWAL'">AND a.renewal_entitlement_id IS NOT NULL</when>
+                </choose>
+            </when>
+            <when test="view.name() == 'APPEALS'">
+                SELECT a.appeal_id id,a.server_id,a.principal_id,
+                    CASE WHEN a.state='SUBMITTED' AND NOT (<include refid="liveBan"/>) THEN 'MOOT' ELSE a.state END state,
+                    NULL::text kind,a.submitted_at at,b.expires_at,
+                    CASE WHEN a.state='SUBMITTED' AND <include refid="liveBan"/> THEN b.expires_at END recheck_at,b.ban_id related_id
+                FROM laslog.server_ban_appeals a <include refid="subject"/>
+                JOIN laslog.server_bans b ON (b.ban_id,b.server_id,b.principal_id)=(a.ban_id,a.server_id,a.principal_id)
+                WHERE a.server_id IN <include refid="scopeIds"/>
+                <choose>
+                    <when test="w.state == 'SUBMITTED'">AND a.state='SUBMITTED' AND <include refid="liveBan"/></when>
+                    <when test="w.state == 'MOOT'">
+                        AND (a.state='MOOT' OR (a.state='SUBMITTED' AND NOT (<include refid="liveBan"/>)))
+                    </when>
+                    <when test="w.state != null">AND a.state=#{w.state}</when>
+                </choose>
+            </when>
+            <when test="view.name() == 'BANS'">
+                SELECT b.ban_id id,b.server_id,b.principal_id,
+                    CASE WHEN b.state='ACTIVE' AND b.expires_at&lt;=#{w.time} THEN 'EXPIRED' ELSE b.state END state,
+                    NULL::text kind,b.created_at at,b.expires_at,
+                    CASE WHEN <include refid="liveBan"/> THEN b.expires_at END recheck_at,NULL::uuid related_id
+                FROM laslog.server_bans b <include refid="subject"/>
+                WHERE b.server_id IN <include refid="scopeIds"/> AND b.created_at&lt;=#{w.time}
+                <choose>
+                    <when test="w.state == 'ACTIVE'">AND b.state='ACTIVE' AND (b.expires_at IS NULL OR b.expires_at&gt;#{w.time})</when>
+                    <when test="w.state == 'HISTORY'">AND (b.state&lt;&gt;'ACTIVE' OR b.expires_at&lt;=#{w.time})</when>
+                    <when test="w.state == 'EXPIRED'">AND (b.state='EXPIRED' OR (b.state='ACTIVE' AND b.expires_at&lt;=#{w.time}))</when>
+                    <when test="w.state != null">AND b.state=#{w.state}</when>
+                </choose>
+            </when>
+            <when test="view.name() == 'ADMINISTRATORS'">
+                SELECT a.assignment_id id,a.server_id,a.principal_id,a.state,
+                    NULL::text kind,a.created_at at,a.expires_at,a.expires_at recheck_at,NULL::uuid related_id
+                FROM laslog.server_administrator_assignments a <include refid="subject"/>
+                WHERE a.server_id IN <include refid="scopeIds"/> AND <include refid="liveAdministrator"/>
+            </when>
+        </choose>
+        AND <include refid="subjectVisible"/> <include refid="subjectFilter"/>
+        ) item
+        <where>
+            <if test="w.from != null">AND at&gt;=#{w.from}</if>
+            <if test="w.to != null">AND at&lt;#{w.to}</if>
+            <if test="w.afterId != null">AND (at,id)&lt;(#{w.afterTime},#{w.afterId})</if>
+        </where>
+        ORDER BY at DESC,id DESC LIMIT #{w.size}
+    </select>
+    <select id="ledger" resultMap="ledger" useCache="false">
+        SELECT s.server_id,s.principal_id,count(*) source_count,
+            CASE WHEN bool_or(s.supported_until IS NULL AND e.expires_at IS NULL) THEN NULL
+                ELSE max(least(s.supported_until,e.expires_at)) END effective_until,
+            min(least(s.supported_until,e.expires_at)) recheck_at
+        FROM laslog.whitelist_support_sources s JOIN laslog.whitelist_entitlements e USING(entitlement_id,principal_id,server_id)
+        <include refid="subject"/>
+        JOIN laslog.managed_servers m USING(server_id)
+        WHERE s.server_id IN <include refid="scopeIds"/> AND m.state='ACTIVE'
+        AND NOT p.suspended AND <include refid="subjectVisible"/>
+        <include refid="subjectFilter"/>
+        <include refid="org.las.log.server.infrastructure.WhitelistSupportMapper.effectiveSupport">
+            <property name="asOf" value="w.time"/>
+        </include>
+        <if test="w.afterId != null">AND (s.server_id,s.principal_id)&gt;(#{w.afterServer},#{w.afterId})</if>
+        GROUP BY s.server_id,s.principal_id ORDER BY s.server_id,s.principal_id LIMIT #{w.size}
+    </select>
+</mapper>

@@ -4,13 +4,14 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
+import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.visitor.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,8 +50,8 @@ public final class AuthorizationExplanationService {
             Instant recheckAt,
             List<String> remainingChecks) {}
 
-    private final AuthorizationFactsMapper facts;
-    private final EntryMapper entry;
+    private final AuthorizationSubjects facts;
+    private final PlatformMutation entry;
     private final VisitorResourceRegistry resources;
     private final VisitorAssignmentService visitors;
     private final SsoAccessObservationService access;
@@ -78,8 +79,8 @@ public final class AuthorizationExplanationService {
     }
 
     public AuthorizationExplanationService(
-            AuthorizationFactsMapper facts,
-            EntryMapper entry,
+            AuthorizationSubjects facts,
+            PlatformMutation entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,
             SsoAccessObservationService access,
@@ -101,8 +102,8 @@ public final class AuthorizationExplanationService {
     }
 
     public AuthorizationExplanationService(
-            AuthorizationFactsMapper facts,
-            EntryMapper entry,
+            AuthorizationSubjects facts,
+            PlatformMutation entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,
             SsoAccessObservationService access,
@@ -243,7 +244,7 @@ public final class AuthorizationExplanationService {
                     requireCaller(caller, administrator);
                     if (administrator)
                         PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
-                    Instant deadline = min(session.idleExpiresAt(), session.absoluteExpiresAt());
+                    Instant deadline = session.expiresAt();
                     for (var row : evidence) deadline = min(deadline, row.validUntil());
                     T result = work.apply(new Context(actor, caller, deadline));
                     if (!now().isBefore(deadline)) throw new SsoStateUnavailableException();
@@ -521,7 +522,7 @@ public final class AuthorizationExplanationService {
             EntryActor actor, UUID target, String requestId, String outcome, String reason) {
         Instant time = now();
         if (entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(time),
                                 actor.issuer(),
                                 actor.subject(),

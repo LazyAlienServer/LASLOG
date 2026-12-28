@@ -21,7 +21,34 @@ public final class ProtectedCursor {
             String scope,
             String filter,
             String order,
-            int limit) {}
+            int limit,
+            boolean loginLifetime) {
+        public Context(
+                String purpose,
+                UUID principal,
+                UUID login,
+                UUID processGeneration,
+                String scope,
+                String filter,
+                String order,
+                int limit) {
+            this(purpose, principal, login, processGeneration, scope, filter, order, limit, false);
+        }
+
+        /** Only for ordinary content whose owning read reauthorizes the exact current login. */
+        public Context forLoginLifetime() {
+            return new Context(
+                    purpose,
+                    principal,
+                    login,
+                    processGeneration,
+                    scope,
+                    filter,
+                    order,
+                    limit,
+                    true);
+        }
+    }
 
     public record Page(Instant issuedAt, Instant expiresAt, String lastTime, UUID lastId) {}
 
@@ -63,14 +90,19 @@ public final class ProtectedCursor {
     public Page first(Context context) {
         validate(context);
         Instant issued = time.instant();
-        var page = new Page(issued, issued.plusSeconds(300), null, null);
-        validatePage(page);
+        var page =
+                new Page(
+                        issued,
+                        context.loginLifetime() ? Instant.MAX : issued.plusSeconds(300),
+                        null,
+                        null);
+        validatePage(context, page);
         return page;
     }
 
     public String next(Context context, Page page, String lastTime, UUID lastId) {
         validate(context);
-        validatePage(page);
+        validatePage(context, page);
         if (lastTime == null || lastTime.length() > 64 || lastId == null) invalid();
         byte[] plain = null;
         try {
@@ -124,7 +156,7 @@ public final class ProtectedCursor {
             UUID id = uuid(input);
             if (input.available() != 0 || last.length() > 64) invalid();
             var page = new Page(issued, expires, last, id);
-            validatePage(page);
+            validatePage(context, page);
             return page;
         } catch (GeneralSecurityException
                 | IOException
@@ -177,16 +209,20 @@ public final class ProtectedCursor {
                 || c.limit() > 100) invalid();
     }
 
-    private void validatePage(Page page) {
+    private void validatePage(Context context, Page page) {
         try {
             Instant now = time.instant();
             if (page == null
                     || page.issuedAt() == null
                     || page.expiresAt() == null
-                    || !page.expiresAt().equals(page.issuedAt().plusSeconds(300))
+                    || !page.expiresAt()
+                            .equals(
+                                    context.loginLifetime()
+                                            ? Instant.MAX
+                                            : page.issuedAt().plusSeconds(300))
                     || now.isBefore(page.issuedAt())
                     || !now.isBefore(page.expiresAt())) invalid();
-            time.before(page.expiresAt());
+            if (!context.loginLifetime()) time.before(page.expiresAt());
         } catch (DateTimeException failure) {
             invalid();
         }
