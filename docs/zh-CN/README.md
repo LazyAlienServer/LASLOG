@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。搭建最新已发布版本请看 [0.1.0-rc.4 同版手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md)。[0.2.0-rc.1](../releases/0.2.0-rc.1.md) 尚未发布；[工作台与社区内容](community-workspace.md)描述的是当前候选功能，不代表已有站点已配置。
+已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。搭建站点请按[版本索引](../README.md)选择同版制品和手册；安装 `0.1.0-rc.4` 请用[该版手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md)。[工作台与社区内容](community-workspace.md)描述的功能不代表已有站点已配置。
 
 ## 成员、访客和玩家
 
