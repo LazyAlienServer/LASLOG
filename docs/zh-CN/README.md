@@ -24,7 +24,7 @@
 
 ## 部署与值班
 
-- **0.2.0-rc.1 候选：**[建站与升级](../releases/0.2.0-rc.1.md) · [运行手册](operations/runbook.md) · [首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复) · [配置参考](operations/configuration.md) · [独立会话与撤销同步](operations/independent-browser-sessions.md)
+- **0.2.0-rc.2 候选：**[建站与升级](../releases/0.2.0-rc.2.md) · [运行手册](operations/runbook.md) · [首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复) · [配置参考](operations/configuration.md) · [独立会话与撤销同步](operations/independent-browser-sessions.md)
 - **日常维护：**[监控和告警](operations/monitoring.md) · [删除台账、备份与恢复](operations/recovery.md) · [启动故障排查](operations/runbook.md#排查就绪状态和时钟故障)
 - **社区迁移只读预检（仅限隔离副本）：**[项目治理](operations/project-governance-impact.md) · [作品署名](operations/work-credit-impact.md)
 

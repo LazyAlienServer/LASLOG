@@ -1,13 +1,13 @@
 # 部署与运行 LASLOG
 
-适用 [LASLOG 0.2.0-rc.1 候选](../../releases/0.2.0-rc.1.md)；不是生产放行。已发布 `0.1.0-rc.4` 使用[同版运行手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md)。需要 Linux、Java 21（包括主机工具）、Python 3.11+、PostgreSQL 18.4 及同版 `psql`、本机 Nginx。SSO、网站和游戏代理可分机；只运行一个网站写实例，数据库走本机回环端点，代理只访问网站 HTTPS。
+适用 [LASLOG 0.2.0-rc.2 候选](../../releases/0.2.0-rc.2.md)；不是生产放行。安装已发布 `0.2.0-rc.1` 或 `0.1.0-rc.4` 请用各自的随包手册。需要 Linux、Java 21（包括主机工具）、Python 3.11+、PostgreSQL 18.4 及同版 `psql`、本机 Nginx。SSO、网站和游戏代理可分机；只运行一个网站写实例，数据库走本机回环端点，代理只访问网站 HTTPS。
 
 ## 启动前先确定场景
 
 | 我要做什么 | 从哪里开始 |
 | --- | --- |
 | 建空白站 | [准备身份、数据库、作品卷和证书](#1-核验制品准备数据库和登录登记) → [独立新装](#独立新装) |
-| 从已发布 0.1.0-rc.4 V88 升级 | [升级已有站点](#升级已有站点)，不重新初始化 |
+| 从已发布 0.2.0-rc.1 V105 或 0.1.0-rc.4 V88 升级 | [升级已有站点](#升级已有站点)，不重新初始化 |
 | 启停、检查或排查 | [启停与验证](#3-只选一种方式启动) · [排查](#排查就绪状态和时钟故障) · [监控](monitoring.md) |
 | 备份、回档或管理员无法登录 | [备份和恢复](recovery.md#核对配对备份并恢复) · [管理员初始化与受限恢复](#首位管理员与受限恢复) |
 
@@ -15,7 +15,7 @@
 
 ### 1. 核验制品，准备数据库和登录登记
 
-1. 使用同批完整 ZIP 和网页。按[候选指南](../../releases/0.2.0-rc.1.md#核验候选包)核验外部摘要、解压并核验文件；托管容器还需同批镜像归档、镜像 ID 与 Docker Compose v2。缺文件或摘要不符即停止。`release/` 指安装根目录下的完整 ZIP 解压目录。
+1. 使用同批完整 ZIP 和网页。按[候选指南](../../releases/0.2.0-rc.2.md#核验候选包)核验外部摘要、解压并核验文件；托管容器还需同批镜像归档、镜像 ID 与 Docker Compose v2。缺文件或摘要不符即停止。`release/` 指安装根目录下的完整 ZIP 解压目录。
 2. 确定网站和 LAS SSO 的不同 HTTPS 域名；两者都要有匹配的完整证书链和私钥。网站浏览器必须能访问两者，网站服务器也必须信任并能访问身份服务。先让身份服务管理员完成[登录、资格查询、撤销同步的登记](independent-browser-sessions.md#2-配置身份来源和会话撤销同步)，确认[登记能覆盖网站会话期限](independent-browser-sessions.md#3-先确认-op-能覆盖期限再放行新登录)，取得私有 `laslog-sso.json`，不是登记计划。私钥与交接文件分别保管。
 3. 基础设施操作员按[数据库准备](recovery.md#配置独立台账)预建两个专用空库和最小权限账号；在解压目录外配置服务文件和独立 `passfile`，记录台账 UUID。**仅空白新站**随后安装台账；应用首次启动才迁移业务库。不要给应用台账安装账号。
 4. 在网站主机上使用专用非 root 部署账号。预建独立的空作品卷（`0700`，归部署账号）；另选一个**尚不存在**的静态根，父目录已存在，且 Nginx 工作进程可遍历。不要将静态根、私有配置、作品卷或证书密钥交叉放置。输入绝对路径，不用符号链接、空格或共享可写目录。私有输入按 `0600` 保管。
@@ -90,10 +90,10 @@ env -i PATH="$PATH" HOME="$HOME" docker --host unix:///var/run/docker.sock compo
 
 #### 主机 JAR
 
-在候选 `release/` 解压根目录运行。**新装**沿用上文的 `SITE`，首次启动前异机加密保全配置、密钥、卷及台账标识。**升级**先完成[停写、备份及全部离线迁移](#升级已有站点)，将 `SITE` 设为已核对的外部配置目录，不能执行新装命令。单独终端前台运行，长期运行时在服务管理器中以同一专用账号和绝对路径启动，只保留一个实例。
+在候选 `release/` 解压根目录运行。**新装**沿用上文的 `SITE`，首次启动前异机加密保全配置、密钥、卷及台账标识。**升级**先完成[停写、备份及对应版本的升级检查](#升级已有站点)，将 `SITE` 设为已核对的外部配置目录，不能执行新装命令。单独终端前台运行，长期运行时在服务管理器中以同一专用账号和绝对路径启动，只保留一个实例。
 
 ```bash
-java -jar backend/laslog-server-0.2.0-rc.1.jar --spring.config.additional-location="file:$SITE/application.yml"
+java -jar backend/laslog-server-0.2.0-rc.2.jar --spring.config.additional-location="file:$SITE/application.yml"
 ```
 
 另在网站主机的解压根目录执行 `python3 -B deploy/laslog.py health`。先隔离流量，再在前台按 Ctrl+C 或让服务管理器正常停止进程。业务写入完全结束后才备份、换版或启动另一个实例。重启会结束上一代浏览器登录，需要重新登录，但**无需轮换撤销代次**。
@@ -120,26 +120,36 @@ Nginx 管理员把配置纳入 `http` 块，确保工作进程可读静态文件
 
 ## 升级已有站点
 
-**不执行 `install-ledger`、`prepare-site`、`laslog.py init` 或 `bootstrap`。** 保留原发行材料、配置、令牌及网关密钥、站点登记、卷标记、台账 UUID、撤销代次及已提交进度。升级准备不会停服或备份业务数据。
+**不执行数据库预配、`install-ledger`、`prepare-site`、`laslog.py init` 或 `bootstrap`。** 保留原发行材料、配置、令牌及网关密钥、站点登记、卷标记、台账 UUID、撤销代次及已提交进度。升级准备不会停服或备份业务数据。
 
-候选升级只从正式 `0.1.0-rc.4` V88 开始；更早版本先参照[已发布 0.1.0-rc.4 的升级说明](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md#已有站点)，不要跨过该基线。
+只从已发布 `0.2.0-rc.1` 的完整官方 V105 或 `0.1.0-rc.4` 的官方 V88 接续；更早版本先按[已发布 0.1.0-rc.4 的升级说明](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md#已有站点)到正式 V88。
 
-1. **选准备方法。** 有配置描述、原设置未改动且有同批候选镜像的正式 V88 站点，用[包内 `migrate`](independent-browser-sessions.md#为现有网站准备升级候选)准备新根目录。校验拒绝时先审差异。手动站点在新位置准备同批网页、应用，保留并按[配置参考](configuration.md)核对外部配置，不用托管默认值覆盖已有设置。
-2. **隔离、停写、备份。** 关闭正常流量，停止旧 Web、后台作业与其他写入者并阻断重连。保全配对业务库和整个作品卷及独立台账最新证据；确认隔离恢复已演练。按[只读升级预检](recovery.md#只读升级预检)核对正式迁移历史及台账格式 3；实验 V79/V80、缺失或不匹配历史必须停止，不能 `repair` 或 `baseline`。托管启动另要求原卷、台账重放位置及未冻结的登录登记匹配，不重置游标以绕过失败。
+1. **选准备方法。** 有配置描述、原托管设置未改动、原账号及同批候选镜像可用，才用[包内 `migrate`](independent-browser-sessions.md#为现有网站准备升级候选)准备新根。校验拒绝先审差异，不改写旧托管配置。手工站点或无配套镜像时，在新位置准备同批网页与主机 JAR，保留并按[配置参考](configuration.md)核对外部配置。
+2. **隔离、停写、备份。** 关闭正常流量，停止旧 Web、后台作业与其他写入者并阻断重连。保全配对业务库和整个作品卷，独立保存并核验最新台账的 UUID、head 和前缀；先在隔离恢复副本演练。实验 V79/V80、缺失或不匹配历史须停止，不能 `repair` 或 `baseline`。托管启动另要求卷标记、业务重放位置及未冻结的原登录登记匹配。
 
-   手动升级时，在新版 ZIP 解压根目录打开 Bash，替换下列示例为已有站点的真实路径与台账 UUID。预检只读，不使用 `first-start`。必须看到 `PREFLIGHT_OK`，并按上一步核实版本、台账和重放位置。
+   在新版 ZIP 解压根目录打开 Bash，把下列值换成原外部配置、受保护服务文件及原台账 UUID。`preflight` 只读核对已应用迁移的合法前缀，`PREFLIGHT_OK` 不足以授权切换；须按下方起点核实实际版本、台账和重放位置。
 
    ```bash
    SITE=/srv/las-private/website/upgrade-config
    SERVICE_FILE=/srv/las-private/inputs/pg_service.conf
    LEDGER_ID='替换为原站点独立保全的台账 UUID'
    PSQL=$(realpath "$(command -v psql)")
-   python3 -B deploy/database/laslog_db.py preflight --psql "$PSQL" --service-file "$SERVICE_FILE" --ledger-id "$LEDGER_ID"
+   db_args=(--psql "$PSQL" --service-file "$SERVICE_FILE" --ledger-id "$LEDGER_ID")
+   python3 -B deploy/database/laslog_db.py preflight "${db_args[@]}"
    ```
 
-3. **V105 候选必须离线分段。** 从正式 RC4 V88 按[配套步骤](project-governance-impact.md#从-rc4-v88-离线分段升级)执行 V93、经精确复核的 V94、V102、V103 独立预检与 V105。在隔离目标演练并完成所有阶段前，不启动候选应用。已发布 V88 等旧制品依相应发行文档，不使用 V105 命令。
+3. **按预检的实际版本继续。**
+   - **正式 RC1 V105：**必须确认 `BUSINESS=V105 TARGET=V105`、`FLYWAY_PENDING=0`，配对卷标记与原站吻合。不运行 `upgrade-stage`，不重复 V94 或 V103。
+   - **正式 RC4 V88：**停写并确认台账已重放后，按[配套步骤](project-governance-impact.md#从-rc4-v88-离线分段升级)执行 V93、经精确复核的 V94、V102、V103 独立预检及 V105；只用随包固定入口，不启动任何中间候选。先在隔离副本走完全部阶段，实际目标另行批准并按当前证据复核。
+
+   两条路径启动前都要求 `LEDGER_FORMAT=3`、`BUSINESS_CHECKPOINT` 等于独立见证的 `LEDGER_HEAD` 且 `REPLAY_PENDING=0`。若重放落后，先保持隔离，在隔离副本用与当前业务历史完全兼容的旧应用完成重放，再停机复核。走 V88 路径时须在首段前完成；不能启动中间版本，也不能让 RC4 打开 V105。用独立见证的最新 head（整数）填写下列参数，不从本次业务检查结果取值：
+
+   ```bash
+   EXPECTED_LEDGER_HEAD='替换为独立见证的最新 head'
+   python3 -B deploy/database/laslog_db.py recovery-check "${db_args[@]}" --expected-ledger-head "$EXPECTED_LEDGER_HEAD"
+   ```
 4. **切换并验收。** 确认达到 V105 后，托管候选从其根目录运行 `./load-image && ./publish-static && ./start && ./health`；手动候选用上述 `SITE` 按[主机 JAR](#主机-jar)启动。若从托管转为手动，保留旧文件，另置受保护的应用及主机设置；启用过网关的还须保全独立密钥及原外部配置。保持隔离，核对台账重放、撤销进度和[资料及邀请切换](recovery.md#人员资料与邀请权益)，切换同批网页并做[完整 HTTPS 验证](#接入-https-并验证)。托管候选还须运行[包内 `doctor`](independent-browser-sessions.md#准备-linux-新站)。
-5. **失败保持隔离。** 仅在确认新版本没有改动数据库、卷、撤销进度或其他已提交安全状态，且旧版仍兼容时，才按已审切换方案恢复旧程序和同批网页；无法确认视为已改变。已发生不兼容变化时优先前向修复；需要恢复时，按[配对备份并恢复](recovery.md#核对配对备份并恢复)使用新的隔离目标，不仅回退 JAR，不用单库回档撤销安全效果。
+5. **失败保持隔离。** 仅在确认新版本没有改动数据库、卷、撤销进度或其他已提交安全状态，且旧版仍兼容时，才按已审切换方案恢复旧程序和同批网页；无法确认视为已改变。需要恢复时，按[配对备份并恢复](recovery.md#核对配对备份并恢复)在新隔离目标恢复原配对库和卷，使用对应旧应用及**最新独立台账**完成重放，不回档台账、不仅换回 JAR。
 
 ## 首位管理员与受限恢复
 

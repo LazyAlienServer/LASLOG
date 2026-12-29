@@ -5,7 +5,7 @@ LASLOG 管理社区成员、项目协作和 Minecraft 服务器访问。LAS SSO 
 ## 搭建站点
 
 - **选择安装版本：**在 [Releases](https://github.com/LazyAlienServer/LASLOG/releases) 核对所需版本的确切标签，使用同版手册和同一完整包中的网页与后端。安装旧版请查对应手册，如 [0.1.0-rc.4 建站与升级手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md)。
-- **0.2.0-rc.1：**[建站与升级 / Installation and upgrade](docs/releases/0.2.0-rc.1.md)。新增[社区工作台与内容功能](docs/zh-CN/community-workspace.md)；从已发布 `0.1.0-rc.4` V88 必须隔离停写、分段升级，不能靠启动新版跳过复核。
+- **0.2.0-rc.2 候选：**[建站与升级 / Installation and upgrade](docs/releases/0.2.0-rc.2.md)。已发布 `0.2.0-rc.1` 的完整 V105 完成只读、备份与重放检查后切换，不重复分段；从正式 `0.1.0-rc.4` V88 仍需停写并离线分段。
 - **运行环境：**Linux、Java 21、PostgreSQL 18.4、HTTPS 与 [LAS SSO 0.1.0-rc.3](https://github.com/LazyAlienServer/LASSO/releases/tag/v0.1.0-rc.3)。安装包内置 SDK，无需 Node 或 Gradle。Minecraft 可选，仍使用 [LASVCPlugin 1.1.0-rc.2 stock](https://github.com/LazyAlienServer/LASVCPlugin/releases/tag/v1.1.0-rc.2)。
 
 候选或预发布不代表生产放行。[版本索引](docs/README.md) · [版本变化](CHANGELOG.md) · [English](docs/README.md#english-references)

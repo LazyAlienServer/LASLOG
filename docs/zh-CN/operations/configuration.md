@@ -1,6 +1,6 @@
 # LASLOG 后端配置参考
 
-适用于 [LASLOG `0.2.0-rc.1` 候选](../../releases/0.2.0-rc.1.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；会话期限、登记及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[恢复手册](recovery.md)。旧 LASLOG `0.1.0-rc.1` 不读取新版会话配置键，使用[旧版同标签模板](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/releases/0.1.0-rc.1.md)。Velocity 插件使用自己的配置，不使用 SSO 凭据。
+适用于 [LASLOG `0.2.0-rc.2` 候选](../../releases/0.2.0-rc.2.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；会话期限、登记及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[恢复手册](recovery.md)。旧 LASLOG `0.1.0-rc.1` 不读取新版会话配置键，使用[旧版同标签模板](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/releases/0.1.0-rc.1.md)。Velocity 插件使用自己的配置，不使用 SSO 凭据。
 
 | 配置来源 | 如何使用 |
 | --- | --- |
@@ -159,9 +159,9 @@
 
 ```bash
 export SPRING_CONFIG_ADDITIONAL_LOCATION="file:$HOST_SITE/host-tool.yml"
-java -jar backend/laslog-server-0.2.0-rc.1-host-tool.jar issue BOOTSTRAP
+java -jar backend/laslog-server-0.2.0-rc.2-host-tool.jar issue BOOTSTRAP
 # 后续操作需引用而非领取秘密，例如：
-# java -jar backend/laslog-server-0.2.0-rc.1-host-tool.jar confirm "$claim_id"
+# java -jar backend/laslog-server-0.2.0-rc.2-host-tool.jar confirm "$claim_id"
 ```
 
 已有站点只在满足受限恢复条件后使用 `issue RECOVERY`，不能执行 `issue BOOTSTRAP`。不得为便于运行而复制或打印整个服务环境。
