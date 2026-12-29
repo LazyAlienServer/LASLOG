@@ -6,7 +6,7 @@ import unicodedata
 from functools import cache
 from urllib.parse import unquote, urlsplit
 
-from package_candidate import ROOT, guide_sources, package_version, require, verify_description
+from package_candidate import ROOT, guide_sources, package_version, require, verify_description, verify_host_files
 
 PYTHON = [sys.executable, '-E', '-s', '-B', '-X', 'utf8']
 LINK = re.compile(r'\]\(<?([^<>\s)]+)>?(?:\s+"[^"]*")?\)')
@@ -71,6 +71,7 @@ def help_text(tool, action):
 
 def check_examples(guides):
     verify_description(ROOT)
+    verify_host_files(ROOT)
     for name in ('guide/independent-browser-sessions.md', 'guide/browser-sessions.en.md'):
         guide = guides[name].read_text('utf-8')
         answers = re.findall(r'^(?:(<!-- laslog-migration-answers -->)\n)?```json\n(.*?)\n```', guide, re.M | re.S)

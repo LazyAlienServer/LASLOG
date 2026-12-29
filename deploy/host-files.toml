@@ -1,0 +1,9 @@
+format = 1
+backup = [
+    "website.json", "nginx.conf", "compose.env", "config/application.yml",
+    "config/host-tool.yml", "release/deploy/configure.toml",
+]
+confirm = [
+    "nginx.conf", "config/application.yml", "config/host-tool.yml", "release/SHA256SUMS",
+]
+optional = ["minecraft.yml", "compose.minecraft.yml"]

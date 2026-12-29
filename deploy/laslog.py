@@ -48,7 +48,7 @@ def check_package():
             require(hashlib.file_digest(stream, 'sha256').hexdigest() == digest, 'Release checksum mismatch.')
         files.add(relative)
     require({'web-dist/index.html', 'deploy/laslog.py', 'deploy/database/laslog_db.py',
-             'deploy/configure.toml', 'deploy/website.py',
+             'deploy/database/provision.py', 'deploy/host-files.toml', 'deploy/configure.toml', 'deploy/website.py',
              'tools/community-preflight/fixed-project-policy-review.py',
              CREDIT_REVIEW.relative_to(ROOT).as_posix(),
              'provenance/release.json', 'backend/' + APPLICATION.name,
