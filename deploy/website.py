@@ -707,15 +707,14 @@ def prepare_or_start(root, settings, *, start):
         need(not (root / 'config').exists(), '站点配置已存在，拒绝重新初始化。')
         p3_command(root, 'init', '--confirm', 'new-site', *args)
         return
-    need((root / 'config/application.yml').is_file(), '请在台账就绪后执行 prepare-site。')
-    check_image(settings, check_compose(root, settings))
+    need((root / 'config/application.yml').is_file(), '缺少托管应用配置；已有站点请检查候选，不要重新初始化。')
     security = json.loads(docker(('info', '--format', '{{json .SecurityOptions}}'), capture=True)) or []
     need(not any('rootless' in entry or 'userns' in entry for entry in security),
          '当前 Docker UID 映射不能用于同 UID 私有绑定挂载；请使用本机未重映射的 Docker 守护进程。')
+    check_image(settings, check_compose(root, settings))
     mode = 'upgrade' if any(Path(settings['storage']).iterdir()) else 'first-start'
     p3_command(root, 'preflight', '--mode', mode, *args)
-    docker((*compose_args(root, settings), 'up', '-d', '--wait', '--pull', 'never', '--no-build'))
-    p3_command(root, 'health')
+    return (*compose_args(root, settings), 'up', '-d', '--wait', '--pull', 'never', '--no-build')
 
 
 def upgrade_stage(root, settings, args):
@@ -773,6 +772,7 @@ def main():
         '--confirm', required=True, choices=['clean-install'])
     args = cli.parse_args()
     action = args.action
+    start_phase = None
     try:
         need(sys.platform == 'linux', '网站部署仅支持 Linux。')
         check_account(os.geteuid(), os.getegid())
@@ -832,15 +832,31 @@ def main():
                 install_ledger(root, settings)
             elif action == 'upgrade-stage':
                 upgrade_stage(root, settings, args)
+            elif action == 'start':
+                command = prepare_or_start(root, settings, start=True)
+                start_phase = 'Compose 启动或等待未确认。'
+                docker(command)
+                start_phase = 'Compose 已返回，但网站存活或就绪未确认。'
+                p3_command(root, 'health')
+                start_phase = '健康检查已通过，但启动操作未正常结束。'
             else:
-                prepare_or_start(root, settings, start=action == 'start')
+                prepare_or_start(root, settings, start=False)
         return 0
     except OperatorError as error:
         print(f'失败：{error}', file=sys.stderr)
+    except KeyboardInterrupt:
+        print('失败：本机操作已中断。', file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, RecursionError, configparser.Error, BadZipFile):
         print('失败：无法读取私有配置或捆绑制品，请检查权限、格式和输入文件。', file=sys.stderr)
     except laslog.Blocked:
         print('失败：捆绑 LASLOG 的输入校验不通过，请核对 release/guide/runbook.md。', file=sys.stderr)
+    if start_phase is not None:
+        print(f'{start_phase}已进入 Compose 启动阶段，容器可能已创建或运行。保持入口隔离；按 '
+              'release/guide/runbook.md 在同一安装根和 Compose 项目检查容器及日志，必要时只停止本站。'
+              '不要重新初始化或自动回退。', file=sys.stderr)
+    elif action == 'start':
+        print('未发起 Compose 启动；保持入口隔离，按 release/guide/runbook.md 核对前置条件。'
+              '不要重新初始化。', file=sys.stderr)
     return 1
 
 

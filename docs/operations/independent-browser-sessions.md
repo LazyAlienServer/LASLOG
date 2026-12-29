@@ -45,7 +45,32 @@ image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 
 ## Staging an upgrade of an existing website
 
-For an existing official 0.1.0-rc.4 V88 site with unchanged managed settings and a configuration descriptor, use the same `/release` layout and verified candidate image arguments as above. From the new root run `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"`. The old root contains `website.json` and initialized `config/`, not the old `release/` subdirectory. Use the original deployment account. Keep the existing site, databases, ledger, storage and Minecraft settings. The answers file only needs `web_root`, a new path with an existing parent, separate from the old public directory. Omit `ledger_owner`, `handoff`, `service_file` and `tls_key`.
+For an official 0.1.0-rc.4 V88 site with unchanged managed settings and a configuration descriptor, use the same `/release` layout and verified candidate image arguments as above. The old root contains `website.json` and initialized `config/`, not the old `release/` subdirectory. Use the original deployment account. An upgrade retains the site's bindings, database, ledger, storage, session settings and Minecraft configuration.
+
+Give the complete nonsecret inputs in a separate external `0600` answers file. The example retains a nondefault site with Minecraft, activity and a registered waiting server. Replace the identifiers, domains, periods, paths and UUID with the old site's values; choose a different, nonexistent `web_root` with an existing parent. Omit the gateway's dependent fields if disabled; omit the waiting server when using Limbo. Do not supply `ledger_owner`, `handoff`, `service_file` or `tls_key`.
+
+<!-- laslog-migration-answers -->
+```json
+{
+  "site": "community",
+  "issuer": "sso.laslog.test",
+  "domain": "community.laslog.test",
+  "idle_days": 7,
+  "absolute_days": 21,
+  "minecraft.enabled": true,
+  "minecraft.activity": true,
+  "minecraft.waiting_server": "lobby",
+  "psql": "/usr/lib/postgresql/18/bin/psql",
+  "ledger_id": "12345678-1234-4234-8234-123456789abc",
+  "storage": "/srv/las-private/works",
+  "tls_cert": "/srv/las-private/tls/fullchain.pem",
+  "web_root": "/srv/las-public/community-next"
+}
+```
+
+```bash
+"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$MIGRATION_ANSWERS_JSON"
+```
 
 Migration verifies the old settings and storage identity, preserves the keys and writes only to the new root. Configuration formats 1 and 2 are not database or release versions: only unchanged delivered settings are eligible. The command does not connect to databases, import an image, publish files or start services. If the managed checks fail, review the settings and use the manual route rather than rewriting managed files or initializing a new ledger. Legacy LASLOG `0.1.0-rc.1` and `0.1.0-rc.2` do not have a configuration descriptor; they must first reach the published 0.1.0-rc.4 V88 following its [pinned guide](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md#升级已有站点).
 

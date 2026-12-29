@@ -75,6 +75,8 @@
 
 首次启动前，在异机加密备份配置、密钥、卷及台账标识。再执行 `./start && ./health`。健康检查应为 `liveness: UP` 和 `readiness: UP`；[包内 `doctor`](independent-browser-sessions.md#准备-linux-新站)另查镜像、账号、实际挂载和网页文件，不会验证线上登录。
 
+`start` 在预检阶段失败会说明未发起 Compose。进入 Compose 启动阶段后，即使健康检查已通过，报错或中断也不能证明容器已停止。保持入口隔离，按同一安装根和下文相同 Compose 项目用 `ps --all laslog`、`logs laslog` 核对状态和日志，必要时只停止该站。不重新初始化、不覆盖静态文件；状态不明或已发生不兼容变化时按[恢复手册](recovery.md#核对配对备份并恢复)处理。
+
 停止前先在边缘隔离流量，并等待请求及后台写入收敛。托管站点没有生成 `stop` 命令；用原部署账号进入该站点的安装根目录，以生成的环境和项目名只停网站容器。下例 `site=las` 是默认值，若改过站点标识，用 `website.json` 的 `site`；启用网关时追加同一个 Compose 文件。日常启用用 `./start`，勿重跑安装：
 
 ```bash

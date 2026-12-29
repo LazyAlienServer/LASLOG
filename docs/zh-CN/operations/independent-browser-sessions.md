@@ -45,11 +45,36 @@ image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 "${website[@]}" prepare --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
 ```
 
-`check` 不写配置；`prepare` 生成本机操作入口。两者都不连接数据库、不导入镜像、不发布网页或启动服务。生成后按[托管容器的安装顺序](runbook.md#托管容器)处理台账、配置、备份和启动。启动后在同一终端运行 `"${website[@]}" doctor "${image_args[@]}"`，不传输入文件或 `--image`。再按运行手册核对 HTTPS、登录、退出和撤销。
+`check` 不写配置；`prepare` 生成本机操作入口。两者都不连接数据库、不导入镜像、不发布网页或启动服务。生成后按[托管容器的安装顺序](runbook.md#托管容器)处理台账、配置、备份和启动。托管启动需要 Linux 非 root 部署账号、有权访问本机 Docker 套接字，且守护进程不重映射 UID/GID。启动后在同一终端运行 `"${website[@]}" doctor "${image_args[@]}"`，不传输入文件或 `--image`。再按运行手册核对 HTTPS、登录、退出和撤销。
 
 ## 为现有网站准备升级候选
 
-仅适用于有配置描述、原托管设置未改动的正式 0.1.0-rc.4 V88 站点。沿用上节的 `/release` 布局和已核验候选镜像参数，在新根目录执行 `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"`（换成实际旧根）。原根目录包含 `website.json` 和已初始化的 `config/`，不是 `release/` 子目录。用原账号；沿用站点、数据库、台账、作品卷和 Minecraft 设置。答案文件只需指定分离且尚不存在的 `web_root`（父目录已存在）；不要填 `ledger_owner`、`handoff`、`service_file` 或 `tls_key`。
+仅适用于有配置描述、原托管设置未改动的正式 0.1.0-rc.4 V88 站点。沿用上节的 `/release` 布局和已核验候选镜像参数，在新根目录运行以下命令。原根目录包含 `website.json` 和已初始化的 `config/`，不是 `release/` 子目录。用原账号；沿用原站绑定，不为升级修改会话期限、数据库、台账、作品卷或 Minecraft 设置。
+
+在外部 `0600` 答案文件中填写完整的非秘密输入。以下示例保留一个启用了网关、活动和专用等候服的非默认站点；把标识、域名、期限、路径和 UUID 换成原站值，只为 `web_root` 选择分离的新路径（父目录已存在）。不启用网关时省略其子项；使用 Limbo 时省略等候服。不要填 `ledger_owner`、`handoff`、`service_file` 或 `tls_key`。
+
+<!-- laslog-migration-answers -->
+```json
+{
+  "site": "community",
+  "issuer": "sso.laslog.test",
+  "domain": "community.laslog.test",
+  "idle_days": 7,
+  "absolute_days": 21,
+  "minecraft.enabled": true,
+  "minecraft.activity": true,
+  "minecraft.waiting_server": "lobby",
+  "psql": "/usr/lib/postgresql/18/bin/psql",
+  "ledger_id": "12345678-1234-4234-8234-123456789abc",
+  "storage": "/srv/las-private/works",
+  "tls_cert": "/srv/las-private/tls/fullchain.pem",
+  "web_root": "/srv/las-public/community-next"
+}
+```
+
+```bash
+"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$MIGRATION_ANSWERS_JSON"
+```
 
 迁移核对原设置及卷标识、保留密钥，只写入新根目录，不连数据库、不导入镜像、不发布网页或启动服务。配置格式 1/2 不是数据库或发行版本；仅原设定与交付一致时才可迁移。校验拒绝请审阅设置并走手动路径，不改写托管文件、不初始化台账。旧版 LASLOG `0.1.0-rc.1`、`0.1.0-rc.2` 没有配置描述，先按[已发布 0.1.0-rc.4 同版手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md#升级已有站点)升级至正式 V88。
 
