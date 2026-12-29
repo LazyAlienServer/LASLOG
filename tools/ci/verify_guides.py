@@ -10,7 +10,7 @@ from package_candidate import ROOT, guide_sources, package_version, require, ver
 
 PYTHON = [sys.executable, '-E', '-s', '-B', '-X', 'utf8']
 LINK = re.compile(r'\]\(<?([^<>\s)]+)>?(?:\s+"[^"]*")?\)')
-COMMAND = re.compile(r'(?:deploy/(laslog|database/laslog_db|website)\.py|"\$\{website\[@\]\}") '
+COMMAND = re.compile(r'(?:deploy/(laslog|database/laslog_db|database/provision|website)\.py|"\$\{website\[@\]\}") '
                      r'([a-z][a-z-]*)([^\n`]*)')
 
 

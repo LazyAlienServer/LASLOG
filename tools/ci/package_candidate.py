@@ -29,7 +29,7 @@ SHA = r'[0-9a-f]{64}'
 DEPLOYMENT = ('deploy/laslog.py', 'deploy/website.py', 'deploy/configure.toml',
               'deploy/compose.yml', 'deploy/Dockerfile',
               'deploy/Dockerfile.dockerignore', 'deploy/nginx.conf.example',
-              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example',
+              'deploy/database/laslog_db.py', 'deploy/database/provision.py', 'deploy/database/pg_service.conf.example',
               'tools/community-preflight/fixed-project-policy-review.py',
               'tools/community-preflight/work-credit-v103.sql')
 VERSIONED_TOOLS = ('deploy/laslog.py', 'deploy/database/laslog_db.py',

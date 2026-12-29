@@ -167,64 +167,58 @@ def absolute_file(path, purpose):
     return path.resolve()
 
 
-class Postgres:
-    def __init__(self, args):
-        self.psql = absolute_file(args.psql, 'Stock PostgreSQL psql')
+def read_profiles(path):
+    profiles = configparser.ConfigParser(interpolation=None, delimiters=('=',), strict=True)
+    profiles.optionxform = str
+    with path.open(encoding='utf-8') as file:
+        profiles.read_file(file)
+    require(not profiles.defaults(), 'PostgreSQL service file must not define DEFAULT settings.')
+    return profiles
+
+
+def read_profile(profiles, service):
+    require(profiles.has_section(service), f'Missing [{service}] in PostgreSQL service file.')
+    profile = dict(profiles[service])
+    require({'host', 'port', 'dbname', 'user'} <= profile.keys() <= {'host', 'port', 'dbname', 'user', 'passfile'},
+            f'[{service}] accepts only host, port, dbname, user and optional passfile.')
+    require(profile['host'] in ('127.0.0.1', '::1') and re.fullmatch(r'[1-9][0-9]{0,4}', profile['port'])
+            and 1024 <= int(profile['port']) <= 65535,
+            f'[{service}] must specify one numeric loopback host and an explicit non-system port.')
+    identifier(profile['dbname'])
+    identifier(profile['user'])
+    if 'passfile' in profile:
+        absolute_file(Path(profile['passfile']), f'[{service}] passfile')
+    return profile
+
+
+class Psql:
+    def __init__(self, executable, service_file):
+        self.psql = absolute_file(executable, 'Stock PostgreSQL psql')
+        services = absolute_file(service_file, 'Protected PostgreSQL service file')
         self.env = {key: value for key, value in os.environ.items() if not key.upper().startswith('PG')}
-        services = absolute_file(args.service_file, 'Protected PostgreSQL service file')
         self.env.update(PGSERVICEFILE=str(services), PGCLIENTENCODING='UTF8', PGCONNECT_TIMEOUT='5',
                         PGAPPNAME='laslog-offline-db',
                         PGOPTIONS='-c search_path=pg_catalog,pg_temp -c statement_timeout=30000 '
                                   '-c lock_timeout=2000 -c idle_in_transaction_session_timeout=30000',
                         LC_ALL='C')
-        profiles = configparser.ConfigParser(interpolation=None, delimiters=('=',), strict=True)
-        profiles.optionxform = str
-        with services.open(encoding='utf-8') as file:
-            profiles.read_file(file)
-        require(not profiles.defaults(), 'PostgreSQL service file must not define DEFAULT settings.')
-        wanted = [BUSINESS, LEDGER]
-        if args.command == 'install':
-            wanted.append(ADMIN)
-        elif args.command == 'rotate-formal-epoch':
-            wanted.append(RECOVERY)
-        self.profiles = {}
-        for service in wanted:
-            require(profiles.has_section(service), f'Missing [{service}] in PostgreSQL service file.')
-            profile = dict(profiles[service])
-            require({'host','port','dbname','user'} <= profile.keys() <= {'host','port','dbname','user','passfile'},
-                    f'[{service}] accepts only host, port, dbname, user and optional passfile.')
-            require(profile['host'] in ('127.0.0.1', '::1') and re.fullmatch(r'[1-9][0-9]{0,4}', profile['port'])
-                    and 1024 <= int(profile['port']) <= 65535,
-                    f'[{service}] must specify one numeric loopback host and an explicit non-system port.')
-            identifier(profile['dbname'])
-            require(profile['dbname'] not in {'postgres', 'template0', 'template1'},
-                    f'[{service}] must name a dedicated database, not a system database.')
-            identifier(profile['user'])
-            if 'passfile' in profile:
-                absolute_file(Path(profile['passfile']), f'[{service}] passfile')
-            self.profiles[service] = profile
-        business, ledger = self.profiles[BUSINESS], self.profiles[LEDGER]
-        require(business['dbname'] != ledger['dbname'] and business['user'] != ledger['user'],
-                'Business and ledger must have distinct database names and login roles.')
-        for service, target in ((ADMIN, ledger), (RECOVERY, business)):
-            if service in self.profiles:
-                maintenance = self.profiles[service]
-                require(all(maintenance[key] == target[key] for key in ('host','port','dbname'))
-                        and maintenance['user'] not in (business['user'], ledger['user']),
-                        f'[{service}] must use the matching endpoint and a separate maintenance login.')
         version = self.run([str(self.psql), '--version'], timeout=5).stdout.strip()
         require(re.fullmatch(r'psql \(PostgreSQL\) 18\.4(?:[ \t].*)?', version), 'Stock psql 18.4 is required.')
 
-    def run(self, command, *, timeout, sql=None):
+    def run(self, command, *, timeout, sql=None, detached=False):
         return subprocess.run(command, input=sql, capture_output=True, encoding='utf-8', errors='replace',
-                              timeout=timeout, env=self.env, check=False)
+                              timeout=timeout, env=self.env, check=False, start_new_session=detached)
 
-    def query(self, service, sql, *, write=False):
+    def command(self, service, *, scram=False, database=None):
+        connection = f'service={service}' + (' require_auth=scram-sha-256' if scram else '')
+        if database is not None:
+            connection += f' dbname={identifier(database)}'
+        return [str(self.psql), '-X', '-W' if database is not None else '-w', '-qAt',
+                '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-d', connection]
+
+    def query(self, service, sql, *, write=False, scram=False):
         # No user DSN, password, evidence value, or psql variable appears in argv.
-        command = [str(self.psql), '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse',
-                   '-d', f'service={service}', '-f', '-']
         try:
-            result = self.run(command, sql=sql, timeout=75)
+            result = self.run([*self.command(service, scram=scram), '-f', '-'], sql=sql, timeout=75)
         except (OSError, subprocess.TimeoutExpired):
             raise Blocked(f'[{service}] could not complete. ' + (
                 'Write outcome may be unknown; inspect current state before retrying.' if write else
@@ -235,8 +229,34 @@ class Postgres:
                 'Check isolated PostgreSQL logs, access, target schema and that all writers are stopped.'))
         return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
 
-    def read(self, service, sql):
-        return self.query(service, READ_ONLY + sql + '\nROLLBACK;\n')
+    def read(self, service, sql, *, scram=False):
+        return self.query(service, READ_ONLY + sql + '\nROLLBACK;\n', scram=scram)
+
+
+class Postgres(Psql):
+    def __init__(self, args):
+        super().__init__(args.psql, args.service_file)
+        profiles = read_profiles(Path(self.env['PGSERVICEFILE']))
+        wanted = [BUSINESS, LEDGER]
+        if args.command == 'install':
+            wanted.append(ADMIN)
+        elif args.command == 'rotate-formal-epoch':
+            wanted.append(RECOVERY)
+        self.profiles = {}
+        for service in wanted:
+            profile = read_profile(profiles, service)
+            require(profile['dbname'] not in {'postgres', 'template0', 'template1'},
+                    f'[{service}] must name a dedicated database, not a system database.')
+            self.profiles[service] = profile
+        business, ledger = self.profiles[BUSINESS], self.profiles[LEDGER]
+        require(business['dbname'] != ledger['dbname'] and business['user'] != ledger['user'],
+                'Business and ledger must have distinct database names and login roles.')
+        for service, target in ((ADMIN, ledger), (RECOVERY, business)):
+            if service in self.profiles:
+                maintenance = self.profiles[service]
+                require(all(maintenance[key] == target[key] for key in ('host','port','dbname'))
+                        and maintenance['user'] not in (business['user'], ledger['user']),
+                        f'[{service}] must use the matching endpoint and a separate maintenance login.')
 
     def verify_target(self, service, target):
         profile = self.profiles[service]
