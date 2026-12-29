@@ -1,6 +1,6 @@
 # 独立浏览器会话：部署与恢复
 
-[English](../../operations/independent-browser-sessions.md) · [0.2.0-rc.1 候选指南](../../releases/0.2.0-rc.1.md) · [运行手册](runbook.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [旧版 0.1.0-rc.1 配置迁移](#从-rc1-迁移-sso-配置)
+[English](../../operations/independent-browser-sessions.md) · [0.2.0-rc.2 候选指南](../../releases/0.2.0-rc.2.md) · [运行手册](runbook.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [旧版 0.1.0-rc.1 配置迁移](#从-rc1-迁移-sso-配置)
 
 **设置 `laslog.sso.enabled=true` 即启用独立浏览器会话和会话撤销同步。** 不配置 SDK 会话模式。有效登录在身份服务短暂失联时仍可办理普通业务。新登录、近期密码验证，以及要求当前 SSO 资格的治理和游戏操作仍各有前提。
 
@@ -8,7 +8,7 @@
 
 ## 准备 Linux 新站
 
-本节使用**包内托管容器工具，不用 LASDeploy**。须有同批完整 ZIP、镜像归档和镜像 ID，按[候选指南](../../releases/0.2.0-rc.1.md)核验；缺少配套镜像改用[主机 JAR](runbook.md#独立新装)。以非 root 部署账号把 ZIP 解压到 `<新根目录>/release`。新根目录须由部署账号持有、权限为 `0700`，且此时只含 `release`。先准备[数据库和路径](runbook.md#1-核验制品准备数据库和登录登记)。旧版包使用其同版说明。
+本节使用**包内托管容器工具，不用 LASDeploy**。须有同批完整 ZIP、镜像归档和镜像 ID，按[候选指南](../../releases/0.2.0-rc.2.md)核验；缺少配套镜像改用[主机 JAR](runbook.md#独立新装)。以非 root 部署账号把 ZIP 解压到 `<新根目录>/release`。新根目录须由部署账号持有、权限为 `0700`，且此时只含 `release`。先准备[数据库和路径](runbook.md#1-核验制品准备数据库和登录登记)。旧版包使用其同版说明。
 
 按 `release/deploy/configure.toml` 在安装根目录外保存 `0600` 的 JSON 答案文件（下例 `/srv/las-private/inputs/website-answers.json`）。两域名不带协议、端口或路径。只引用私有文件，不把凭据写到答案文件中。示例中替换域名、路径、UUID 和所有者：
 
@@ -22,7 +22,7 @@
   "ledger_id": "12345678-1234-4234-8234-123456789abc",
   "ledger_owner": "laslog_ledger_owner",
   "storage": "/srv/las-private/works",
-  "web_root": "/srv/las-public/laslog-0.2.0-rc.1",
+  "web_root": "/srv/las-public/laslog-0.2.0-rc.2",
   "tls_cert": "/srv/las-private/tls/fullchain.pem",
   "tls_key": "/srv/las-private/tls/privkey.pem"
 }
@@ -34,11 +34,11 @@
 
 ```bash
 set -euo pipefail
-IMAGE_ARCHIVE="$PWD/laslog-0.2.0-rc.1.tar.gz"
-IMAGE_ID=$(cat laslog-0.2.0-rc.1.image-id)
+IMAGE_ARCHIVE="$PWD/laslog-0.2.0-rc.2.tar.gz"
+IMAGE_ID=$(cat laslog-0.2.0-rc.2.image-id)
 IMAGE_SHA256=$(sha256sum "$IMAGE_ARCHIVE" | cut -d' ' -f1)
 ANSWERS_JSON=/srv/las-private/inputs/website-answers.json
-cd /srv/las-private/laslog-0.2.0-rc.1
+cd /srv/las-private/laslog-0.2.0-rc.2
 website=(python3 -E -s -B "$PWD/release/deploy/website.py")
 image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 "${website[@]}" check --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
@@ -88,7 +88,7 @@ python3 -B deploy/database/provision.py resume "${inputs[@]}" --review "$PROVISI
 
 ## 为现有网站准备升级候选
 
-仅适用于有配置描述、原托管设置未改动的正式 0.1.0-rc.4 V88 站点。沿用上节的 `/release` 布局和已核验候选镜像参数，在新根目录运行以下命令。原根目录包含 `website.json` 和已初始化的 `config/`，不是 `release/` 子目录。用原账号；沿用原站绑定，不为升级修改会话期限、数据库、台账、作品卷或 Minecraft 设置。
+适用于已发布 `0.2.0-rc.1`（V105）或 `0.1.0-rc.4`（V88），且有配置描述、原托管设置未改动、原部署账号和同批目标镜像可用的站点。沿用上节 `/release` 布局与已核验的镜像参数，在新根目录准备。`--previous-root` 传含 `website.json`、已初始化的 `config/` 和 `release/` 的原安装根目录，不传其 `release/` 子目录。沿用原站绑定，不为升级修改会话期限、数据库、台账、作品卷或 Minecraft 设置。不满足托管前提则走[手工升级](runbook.md#升级已有站点)。
 
 在外部 `0600` 答案文件中填写完整的非秘密输入。以下示例保留一个启用了网关、活动和专用等候服的非默认站点；把标识、域名、期限、路径和 UUID 换成原站值，只为 `web_root` 选择分离的新路径（父目录已存在）。不启用网关时省略其子项；使用 Limbo 时省略等候服。不要填 `ledger_owner`、`handoff`、`service_file` 或 `tls_key`。
 
@@ -117,15 +117,15 @@ python3 -B deploy/database/provision.py resume "${inputs[@]}" --review "$PROVISI
 
 迁移核对原设置及卷标识、保留密钥，只写入新根目录，不连数据库、不导入镜像、不发布网页或启动服务。配置格式 1/2 不是数据库或发行版本；仅原设定与交付一致时才可迁移。校验拒绝请审阅设置并走手动路径，不改写托管文件、不初始化台账。旧版 LASLOG `0.1.0-rc.1`、`0.1.0-rc.2` 没有配置描述，先按[已发布 0.1.0-rc.4 同版手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md#升级已有站点)升级至正式 V88。
 
-不要对升级候选执行 `prepare-site` 或初始化台账。先[离线执行四段](project-governance-impact.md#从-rc4-v88-离线分段升级)再启动。切换后用 `doctor` 核对健康容器的镜像、账号、配置挂载与作品卷，再验证公网 HTTPS、登录和撤销。保留准备好的根目录原位置。
+不要对升级候选执行 `prepare-site` 或初始化台账。先隔离停写、备份配对业务库与私有卷，独立核验最新台账；按[候选升级路径](../../releases/0.2.0-rc.2.md#升级已有站点)检查已完成的正式 RC1 V105，不重复分段；正式 RC4 V88 则必须完成[离线四段](project-governance-impact.md#从-rc4-v88-离线分段升级)才启动。切换后用 `doctor` 核对健康容器的镜像、账号、配置挂载与作品卷，再验证公网 HTTPS、登录和撤销。保留准备好的根目录原位置。
 
 ## 部署闸门
 
 ### 1. 核对制品和数据库
 
-- 核对 [0.2.0-rc.1 候选制品](../../releases/0.2.0-rc.1.md)。LAS SSO 与包内 SDK 均保持 `0.1.0-rc.3`（身份服务库 V20）；LASLOG 业务库从正式 RC4 V88 升至 V105。升级须停写，完成[只读预检](recovery.md#只读升级预检)和离线分段；不要使用身份服务或参考 BFF 的迁移。
+- 核对 [0.2.0-rc.2 候选制品](../../releases/0.2.0-rc.2.md)；已有站点按来源版本选路径并保持停写，确认配对备份、业务历史及最新台账重放。LAS SSO 与包内 SDK 均保持 `0.1.0-rc.3`（身份服务库 V20）；不要使用身份服务或参考 BFF 的迁移。
 - 只有从尚不支持独立浏览器会话的版本升级时，LASLOG V82 才初始化撤销同步进度。不可使用旧影子消费者的 ACK，也不可转换旧 Cookie。已有撤销同步须保留已提交进度。
-- 同批切换前端和后端，按[候选指南](../../releases/0.2.0-rc.1.md)核对当前客户端变化。开放前按[恢复手册](recovery.md#人员资料与邀请权益)核对独立台账重放、自动头像维护、人员功能及对账任务。
+- 同批切换前端和后端。开放前按[恢复手册](recovery.md#人员资料与邀请权益)核对独立台账重放、自动头像维护、人员功能及对账任务。
 
 ### 2. 配置身份来源和会话撤销同步
 
@@ -168,7 +168,7 @@ python3 -B deploy/database/provision.py resume "${inputs[@]}" --review "$PROVISI
 
 ## 从 RC1 迁移 SSO 配置
 
-这里指旧版 LASLOG `0.1.0-rc.1`，不是 `0.2.0-rc.1` 候选。先按[已发布 0.1.0-rc.4 的升级说明](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md#已有站点)升至 V88。一起更新外置 YAML 和环境变量；新版不读取旧键。
+这里指旧版 LASLOG `0.1.0-rc.1`，不是 `0.2.0` 系列。先按[已发布 0.1.0-rc.4 的升级说明](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md#已有站点)升至 V88。一起更新外置 YAML 和环境变量；新版不读取旧键。
 
 | 0.1.0-rc.1 YAML | 新版 YAML |
 | --- | --- |

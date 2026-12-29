@@ -7,7 +7,7 @@
 <a id="配置独立台账"></a>
 ## 新装与升级预检
 
-从核验过 `SHA256SUMS` 的 [0.2.0-rc.1 候选包](../../releases/0.2.0-rc.1.md) **解压根目录**操作，不需要源码；其他版本请查各自的随包手册。整套部署需要 Python 3.11+；独立数据库检查命令支持 Python 3.10+。使用原版 PostgreSQL 18.4 `psql`，目标必须是 PostgreSQL 18.4 主库。维护时停止应用、后台作业和其他数据库写入者，断开两个目标库的其他客户端并阻断重连。安装只指向获准的新空库，演练只指向新隔离资源，不指向线上站点。升级目标也须先经授权隔离；显式数字回环地址和端口不代替人工核对集群身份。
+从核验过 `SHA256SUMS` 的 [0.2.0-rc.2 候选包](../../releases/0.2.0-rc.2.md) **解压根目录**操作，不需要源码；其他版本请查各自的随包手册。整套部署需要 Python 3.11+；独立数据库检查命令支持 Python 3.10+。使用原版 PostgreSQL 18.4 `psql`，目标必须是 PostgreSQL 18.4 主库。维护时停止应用、后台作业和其他数据库写入者，断开两个目标库的其他客户端并阻断重连。安装只指向获准的新空库，演练只指向新隔离资源，不指向线上站点。升级目标也须先经授权隔离；显式数字回环地址和端口不代替人工核对集群身份。
 
 以随包 `deploy/database/pg_service.conf.example` 为起点，在解压目录外建立 `0600` 的实际服务配置。`[laslog_business]` 供应用迁移和处理业务，`[laslog_ledger]` 供运行时记台账；库名、登录和密码必须不同。使用 `127.0.0.1` 或 `::1` 和实际端口（模板端口不是默认值）。初装另需 `[laslog_ledger_admin]`，它连接同一台账端点，能 `SET ROLE` 到预建的不可登录所有者。
 
@@ -38,7 +38,7 @@ python3 -B deploy/database/laslog_db.py preflight --psql "$PSQL" --service-file 
 - 工具从同批核心 JAR 的 `db/migration/` 读取正式清单，校验已应用的次序、名称、类型、脚本、Flyway 校验和与成功状态。已发布 RC4 目标为 V88；当前候选目标为 V105，均无 V72。`PREFLIGHT_OK` 时可查看业务当前版本、台账格式／head 和业务重放位置。`NOT_RECORDED` 表示早于 V34 或尚无成功重放记录，不是重放完成。记录落后时由兼容应用按已保全前缀重放；UUID 不匹配、记录领先或前缀不完整则阻断。
 - V79/V80 的正式脚本是人员资料与邀请权益；早期同号活动统计实验、其他应用的历史、失败／跳号／未来版本、或存在业务对象但缺失正常 Flyway 历史的旧库均不能直接接续。停止并保留现场，另审数据迁移方案；不执行 `repair`、`baseline`，不改校验和、不补造历史、不导入 OP 或参考 BFF 的迁移。
 - 格式 1、2 只识别，不自动更新。先独立保全台账并停止所有写入者，确认外部证据后，由所有者使用已审 `tools/deletion-ledger/upgrade-server-roots.sql`（仅 1 → 2）与 `tools/deletion-ledger/upgrade-content-roots.sql`（仅 2 → 3），提供原 `ledger_id` 和现有 `ledger_role`。格式 3 不执行旧脚本，也不要把空台账用作替代。升级后重新预检，成功后才在隔离状态用应用执行 Flyway 并核对重放。`business-checkpoint-upgrade.sql` 属于迁移源码片段，不能手工执行。
-- `PREFLIGHT_OK` 只说明数据库检查通过，不证明停写状态在命令退出后仍保持，不证明备份最新或应用就绪。V88 → V105 必须另行[离线分段升级](project-governance-impact.md#从-rc4-v88-离线分段升级)，要求配对私有卷和当前台账已完成重放；不靠启用新版应用跳过中间复核。
+- `PREFLIGHT_OK` 只证明已应用的迁移是合法前缀；不证明到达目标版本、台账已重放、备份最新、停写仍保持或应用就绪。正式 RC1 V105 切换前应看到 `BUSINESS=V105 TARGET=V105`、`FLYWAY_PENDING=0`、`LEDGER_FORMAT=3`，人工比较 `BUSINESS_CHECKPOINT` 与独立见证的最新 `LEDGER_HEAD`，要求 `REPLAY_PENDING=0` 且配对私有卷标记吻合；不重复分段。正式 RC4 V88 必须另行[离线分段升级](project-governance-impact.md#从-rc4-v88-离线分段升级)，不靠启动新版跳过中间复核。
 
 经审核决定更新旧台账时，可使用同一个受保护服务文件中的 `[laslog_ledger_admin]`。先确认连接目标、原 UUID 和原运行角色；格式 2 **跳过第一条**，格式 3 不执行任一条。下面的 `laslog_ledger_owner`、`laslog_ledger_app` 换成现有角色名；第一条失败时停止，不运行第二条。
 
