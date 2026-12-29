@@ -45,11 +45,75 @@ image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 "${website[@]}" prepare --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
 ```
 
-`check` 不写配置；`prepare` 生成本机操作入口。两者都不连接数据库、不导入镜像、不发布网页或启动服务。生成后按[托管容器的安装顺序](runbook.md#托管容器)处理台账、配置、备份和启动。启动后在同一终端运行 `"${website[@]}" doctor "${image_args[@]}"`，不传输入文件或 `--image`。再按运行手册核对 HTTPS、登录、退出和撤销。
+`check` 不写配置；`prepare` 生成本机操作入口。两者都不连接数据库、不导入镜像、不发布网页或启动服务。生成后按[托管容器的安装顺序](runbook.md#托管容器)处理台账、配置、备份和启动。托管启动需要 Linux 非 root 部署账号、有权访问本机 Docker 套接字，且守护进程不重映射 UID/GID。启动后在同一终端运行 `"${website[@]}" doctor "${image_args[@]}"`，不传输入文件或 `--image`。再按运行手册核对 HTTPS、登录、退出和撤销。
+
+### 可选：只为新站预配空数据库
+
+已有 PostgreSQL 18.4 主库、且已获准新建独立数据库角色时，可选用随包预配命令；也可继续[手动建库](recovery.md#显式新装)。预配只建立两个空库和四个新角色；不安装台账表、不启动应用。**已有站点、升级、回档及恢复不得使用。**
+
+操作员预先独立核实两个集群的 `system_identifier`、数字回环端点和管理目标库。单集群用相同字面主机和端口、同一个集群 ID；双集群用不同端点和独立集群 ID。同 ID 的不同端点可能是克隆，不会自动当成同一集群。在解压目录和网站安装根之外提供 `0600` 的管理 service 文件，**仅有** `[laslog_business_provision]`、`[laslog_ledger_provision]` 两段，每段仅 `host`、`port`、`dbname`（已有管理库）、`user`、`passfile`；各用一份精确匹配的外置 `0600` 口令文件。使用 PostgreSQL 18.4 原版 `psql` 和 SCRAM 认证。
+
+管理登录须能读 `pg_control_system()` 并具备 `CREATEDB`、`CREATEROLE`，不要求超级用户；它持有本次新建数据库，使用 PostgreSQL 默认的创建者管理权限（不继承、不可切换到新角色）。自动化仅适用于管理连接不记录 SQL 文本、SQL 采样或调试树且无预加载观测钩子的环境。工具须能读取 PostgreSQL 受保护的日志设置（非超级用户仅在现有 `pg_read_all_settings` 权限可用时通过）。口令用 `psql` 原生密码命令，密码事务要求已有 `log_min_error_statement=panic` 或已获准仅为该事务设置它。工具不改全局配置、审计或授权；前提不具备时改走手工，不为使用工具而扩大权限或关闭日志。独立台账安装登录显式 `SET ROLE`，不继承 `NOLOGIN` 所有者；应用只用业务和台账运行登录。
+
+目标集群只要有可连接的库向 `PUBLIC` 授予 `CONNECT`（包括 `postgres`、`template1` 的默认授权），自动预配就会拒绝。工具不改已有库、所有者或授权，不用登录规则代替权限核对；不满足时保留现有策略，改用手工。复核与交付会再次核对新身份未持有其他库，也不能连接其他可连接数据库。
+
+从同批 ZIP 解压根定义实参：`PSQL` 是规范绝对路径，`ADMIN_SERVICE` 是上述私有文件，`DB_OUTPUT` 是尚不存在的外部持久目录（父目录归当前账号独占 `0700`；不能在 Git、发行包、安装根、公开根、作品卷或临时目录内），两项 `*_CLUSTER` 是独立保全的标识。
+
+自动预配需要 Linux 原子不覆盖重命名。`plan` 只读检查系统能力，不创建文件；新建角色或数据库前，工具在实际持久文件系统上以和交付回执相同的机制发布首个私有进度文件。不支持时改走手工。
+
+```bash
+inputs=(--psql "$PSQL" --admin-service-file "$ADMIN_SERVICE" --output "$DB_OUTPUT")
+targets=(--business-system-id "$BUSINESS_CLUSTER" --ledger-system-id "$LEDGER_CLUSTER")
+python3 -B deploy/database/provision.py plan "${inputs[@]}" "${targets[@]}"
+# 逐项核对输出的管理端点、库、角色、计划权限和持久位置后，另行明确确认：
+python3 -B deploy/database/provision.py apply "${inputs[@]}" "${targets[@]}" --confirm create-new-site
+```
+
+可用 `plan --help` 和 `apply --help` 查看可选的新库名/角色名；两次保持一致。成功时用持久目录内私有 `provisioned.json` 的 `psql`、`service_file`、`ledger_id`、`ledger_owner` 填首次建站答案，仍须单独确认 `install-ledger --confirm clean-install`，Flyway 仍由首次应用启动执行。不要复制运维凭据或公开持久目录。
+
+也可在真正的终端中调用 `wizard`。可直接提供同一个 `DB_OUTPUT`，省略 `--output` 时向导才询问。`RESULT` 填另一个当前账号独占 `0700` 目录下尚不存在的绝对文件路径；该目录也须支持 Linux 原子不覆盖重命名，与持久目录不得交叠。确认和校验不变；成功时向调用方单独交付同样的四个私有字段。
+
+```bash
+python3 -B deploy/database/provision.py wizard --result "$RESULT" --output "$DB_OUTPUT"
+```
+
+若中断或部分失败，保留私有目录和两库的实际状态，不重跑 `apply`、不删库、不改密码。下列 `review` 只读核对身份证据、已确认步骤并列出剩余步骤；同名冲突、对象残缺或未知提交不自动接管。确认状态与授权后，只将本次 `PROVISION_REVIEW=` 后的值赋给 `PROVISION_REVIEW`，用于本次续办：
+
+```bash
+python3 -B deploy/database/provision.py review "${inputs[@]}"
+python3 -B deploy/database/provision.py resume "${inputs[@]}" --review "$PROVISION_REVIEW" --confirm resume-new-site
+```
+
+若数据库已完成、仅缺持久交接文件，`resume` 复核后只补交付，以 `0600` 原子发布，不覆盖已有文件。若向导未能返回单独回执、但持久回执已存在，保留它并使用其中四个字段手工交接。不能证明部分执行结果时保持隔离并人工核查；不要编辑进度记录让命令通过。
 
 ## 为现有网站准备升级候选
 
-仅适用于有配置描述、原托管设置未改动的正式 0.1.0-rc.4 V88 站点。沿用上节的 `/release` 布局和已核验候选镜像参数，在新根目录执行 `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"`（换成实际旧根）。原根目录包含 `website.json` 和已初始化的 `config/`，不是 `release/` 子目录。用原账号；沿用站点、数据库、台账、作品卷和 Minecraft 设置。答案文件只需指定分离且尚不存在的 `web_root`（父目录已存在）；不要填 `ledger_owner`、`handoff`、`service_file` 或 `tls_key`。
+仅适用于有配置描述、原托管设置未改动的正式 0.1.0-rc.4 V88 站点。沿用上节的 `/release` 布局和已核验候选镜像参数，在新根目录运行以下命令。原根目录包含 `website.json` 和已初始化的 `config/`，不是 `release/` 子目录。用原账号；沿用原站绑定，不为升级修改会话期限、数据库、台账、作品卷或 Minecraft 设置。
+
+在外部 `0600` 答案文件中填写完整的非秘密输入。以下示例保留一个启用了网关、活动和专用等候服的非默认站点；把标识、域名、期限、路径和 UUID 换成原站值，只为 `web_root` 选择分离的新路径（父目录已存在）。不启用网关时省略其子项；使用 Limbo 时省略等候服。不要填 `ledger_owner`、`handoff`、`service_file` 或 `tls_key`。
+
+<!-- laslog-migration-answers -->
+```json
+{
+  "site": "community",
+  "issuer": "sso.laslog.test",
+  "domain": "community.laslog.test",
+  "idle_days": 7,
+  "absolute_days": 21,
+  "minecraft.enabled": true,
+  "minecraft.activity": true,
+  "minecraft.waiting_server": "lobby",
+  "psql": "/usr/lib/postgresql/18/bin/psql",
+  "ledger_id": "12345678-1234-4234-8234-123456789abc",
+  "storage": "/srv/las-private/works",
+  "tls_cert": "/srv/las-private/tls/fullchain.pem",
+  "web_root": "/srv/las-public/community-next"
+}
+```
+
+```bash
+"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$MIGRATION_ANSWERS_JSON"
+```
 
 迁移核对原设置及卷标识、保留密钥，只写入新根目录，不连数据库、不导入镜像、不发布网页或启动服务。配置格式 1/2 不是数据库或发行版本；仅原设定与交付一致时才可迁移。校验拒绝请审阅设置并走手动路径，不改写托管文件、不初始化台账。旧版 LASLOG `0.1.0-rc.1`、`0.1.0-rc.2` 没有配置描述，先按[已发布 0.1.0-rc.4 同版手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md#升级已有站点)升级至正式 V88。
 

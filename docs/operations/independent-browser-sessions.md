@@ -43,9 +43,75 @@ image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 
 `check` writes nothing; `prepare` generates operator commands. Neither connects to databases or starts services. Follow the [managed-container steps](../zh-CN/operations/runbook.md#托管容器): `./install-ledger --confirm clean-install` **only** for a confirmed blank ledger with a configured owner; then `./prepare-site && ./load-image && ./publish-static`. Before `./start && ./health`, keep encrypted off-host copies of configuration, secrets and storage/ledger identities. Verify the running container and static files with `"${website[@]}" doctor "${image_args[@]}"` (no stdin or `--image`). Review [HTTPS and login checks](../zh-CN/operations/runbook.md#接入-https-并验证) and [first administrator activation](../zh-CN/operations/runbook.md#首位管理员与受限恢复) before opening traffic. Do not rerun installation for a normal start.
 
+Managed startup requires a Linux non-root deployment account with authorized access to the local Docker socket and a daemon without UID/GID remapping. A preflight refusal does not attempt startup. Once the Compose startup phase begins, an error or interruption does not establish that the container is stopped, even if health was reported. Keep ingress closed and [inspect or stop only the matching project](../zh-CN/operations/runbook.md#托管容器); never reinitialize to retry.
+
+### Optional: provision empty databases for a new site only
+
+If authorized to create databases and dedicated roles on existing PostgreSQL 18.4 primaries, use the bundled helper or follow [manual database setup](../zh-CN/operations/recovery.md#显式新装). Provisioning creates two empty databases and four new roles. It neither installs the ledger schema nor starts the application. **Do not use it for an existing site, upgrade, rollback or recovery.**
+
+Independently verify each database cluster's `system_identifier`, numeric loopback endpoint and maintenance database. One cluster uses the same literal host and port and the same ID for both profiles. Two clusters need distinct endpoints and independently verified IDs; two endpoints with the same ID could be clones. Outside the extracted bundle and site root, create a `0600` service file with exactly `[laslog_business_provision]` and `[laslog_ledger_provision]`. Each has only `host`, `port`, `dbname` (an existing maintenance database), `user` and `passfile`. Use a separate `0600` passfile with one exact match per service. Use stock PostgreSQL 18.4 `psql` and SCRAM authentication.
+
+Each operator login needs `CREATEDB`, `CREATEROLE` and permission to read `pg_control_system()`; it need not be a superuser. It owns the databases it creates and retains only the standard creator membership, without inheriting or assuming a new role. The automated path requires management connections without statement logging, SQL sampling, debug trees or preloaded instrumentation. The helper must already be able to inspect PostgreSQL's protected logging settings (for a non-superuser, effective `pg_read_all_settings`). The stock `psql` password command keeps plaintext out of SQL; the credential transaction requires an existing `log_min_error_statement=panic` or permission already available to set it for that transaction only. The tool does not change global settings, audit policy or grants. Use manual provisioning if prerequisites are not met; do not broaden access or disable auditing to use the helper. The separate ledger installer explicitly assumes the `NOLOGIN` owner without inheriting it. Only the two runtime logins enter application configuration.
+
+The helper refuses any target cluster with a connectable database granting `CONNECT` to `PUBLIC`, including default grants on `postgres` or `template1`. It does not change those databases, their owners or privileges, or rely on login rules to hide access. Keep the existing policy and use the manual route if this condition is not met. Review and delivery recheck that the new identities own no other databases and cannot connect to other connectable databases.
+
+From the extracted release root, set `PSQL` to the canonical absolute executable, `ADMIN_SERVICE` to the protected service file and `DB_OUTPUT` to a new durable directory under an operator-owned `0700` parent, outside Git, the bundle, installation, public, works and temporary directories. `BUSINESS_CLUSTER` and `LEDGER_CLUSTER` are the independently witnessed identifiers.
+
+Automatic provisioning requires Linux atomic no-replace rename. `plan` checks system support without writing files. Before creating a role or database, the helper publishes its first private progress file on the actual durable filesystem using the same mechanism as the handoff. Use manual provisioning if that filesystem does not support it.
+
+```bash
+inputs=(--psql "$PSQL" --admin-service-file "$ADMIN_SERVICE" --output "$DB_OUTPUT")
+targets=(--business-system-id "$BUSINESS_CLUSTER" --ledger-system-id "$LEDGER_CLUSTER")
+python3 -B deploy/database/provision.py plan "${inputs[@]}" "${targets[@]}"
+# Independently verify the maintenance endpoints, databases, roles, privilege scope and output directory before confirming.
+python3 -B deploy/database/provision.py apply "${inputs[@]}" "${targets[@]}" --confirm create-new-site
+```
+
+`plan --help` and `apply --help` list optional names for the new databases and roles; use the same values for both commands. After success, use `psql`, `service_file`, `ledger_id` and `ledger_owner` from the private `provisioned.json` in the new-site answers. Separately confirm `install-ledger --confirm clean-install` and let the first application startup run Flyway. Do not publish the provisioning directory or copy operator credentials.
+
+For an interactive terminal, `wizard` can use the same preselected `DB_OUTPUT`, or ask for it if `--output` is omitted. Set `RESULT` to a nonexistent absolute filename under a separate operator-owned `0700` directory that also supports Linux atomic no-replace rename. The wizard uses the same validation and confirmation, with a private copy of the four handoff fields for the caller. The durable directory must not overlap the result directory.
+
+```bash
+python3 -B deploy/database/provision.py wizard --result "$RESULT" --output "$DB_OUTPUT"
+```
+
+After interruption or partial failure, retain the private directory and actual database state. Do not run `apply` again, drop objects or change passwords. Read-only `review` checks current identities against recorded checkpoints and lists the remaining stages; it never adopts a name collision, unexplained partial object or unknown commit. Review the evidence and copy only the value after `PROVISION_REVIEW=` to the `PROVISION_REVIEW` variable for this one resume:
+
+```bash
+python3 -B deploy/database/provision.py review "${inputs[@]}"
+python3 -B deploy/database/provision.py resume "${inputs[@]}" --review "$PROVISION_REVIEW" --confirm resume-new-site
+```
+
+If the databases are complete and only the durable handoff is missing, `resume` rechecks and publishes just that file, with `0600` permissions and no replacement. If the wizard's separate result was not delivered but the durable receipt exists, keep it and use its four fields in the manual handoff. If the evidence is inconclusive, keep the targets isolated and investigate; never edit a checkpoint to force continuation.
+
 ## Staging an upgrade of an existing website
 
-For an existing official 0.1.0-rc.4 V88 site with unchanged managed settings and a configuration descriptor, use the same `/release` layout and verified candidate image arguments as above. From the new root run `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"`. The old root contains `website.json` and initialized `config/`, not the old `release/` subdirectory. Use the original deployment account. Keep the existing site, databases, ledger, storage and Minecraft settings. The answers file only needs `web_root`, a new path with an existing parent, separate from the old public directory. Omit `ledger_owner`, `handoff`, `service_file` and `tls_key`.
+For an official 0.1.0-rc.4 V88 site with unchanged managed settings and a configuration descriptor, use the same `/release` layout and verified candidate image arguments as above. The old root contains `website.json` and initialized `config/`, not the old `release/` subdirectory. Use the original deployment account. An upgrade retains the site's bindings, database, ledger, storage, session settings and Minecraft configuration.
+
+Give the complete nonsecret inputs in a separate external `0600` answers file. The example retains a nondefault site with Minecraft, activity and a registered waiting server. Replace the identifiers, domains, periods, paths and UUID with the old site's values; choose a different, nonexistent `web_root` with an existing parent. Omit the gateway's dependent fields if disabled; omit the waiting server when using Limbo. Do not supply `ledger_owner`, `handoff`, `service_file` or `tls_key`.
+
+<!-- laslog-migration-answers -->
+```json
+{
+  "site": "community",
+  "issuer": "sso.laslog.test",
+  "domain": "community.laslog.test",
+  "idle_days": 7,
+  "absolute_days": 21,
+  "minecraft.enabled": true,
+  "minecraft.activity": true,
+  "minecraft.waiting_server": "lobby",
+  "psql": "/usr/lib/postgresql/18/bin/psql",
+  "ledger_id": "12345678-1234-4234-8234-123456789abc",
+  "storage": "/srv/las-private/works",
+  "tls_cert": "/srv/las-private/tls/fullchain.pem",
+  "web_root": "/srv/las-public/community-next"
+}
+```
+
+```bash
+"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$MIGRATION_ANSWERS_JSON"
+```
 
 Migration verifies the old settings and storage identity, preserves the keys and writes only to the new root. Configuration formats 1 and 2 are not database or release versions: only unchanged delivered settings are eligible. The command does not connect to databases, import an image, publish files or start services. If the managed checks fail, review the settings and use the manual route rather than rewriting managed files or initializing a new ledger. Legacy LASLOG `0.1.0-rc.1` and `0.1.0-rc.2` do not have a configuration descriptor; they must first reach the published 0.1.0-rc.4 V88 following its [pinned guide](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md#升级已有站点).
 

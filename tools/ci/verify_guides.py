@@ -6,11 +6,11 @@ import unicodedata
 from functools import cache
 from urllib.parse import unquote, urlsplit
 
-from package_candidate import ROOT, guide_sources, package_version, require, verify_description
+from package_candidate import ROOT, guide_sources, package_version, require, verify_description, verify_host_files
 
 PYTHON = [sys.executable, '-E', '-s', '-B', '-X', 'utf8']
 LINK = re.compile(r'\]\(<?([^<>\s)]+)>?(?:\s+"[^"]*")?\)')
-COMMAND = re.compile(r'(?:deploy/(laslog|database/laslog_db|website)\.py|"\$\{website\[@\]\}") '
+COMMAND = re.compile(r'(?:deploy/(laslog|database/laslog_db|database/provision|website)\.py|"\$\{website\[@\]\}") '
                      r'([a-z][a-z-]*)([^\n`]*)')
 
 
@@ -71,12 +71,17 @@ def help_text(tool, action):
 
 def check_examples(guides):
     verify_description(ROOT)
+    verify_host_files(ROOT)
     for name in ('guide/independent-browser-sessions.md', 'guide/browser-sessions.en.md'):
         guide = guides[name].read_text('utf-8')
-        answers = re.findall(r'^```json\n(.*?)\n```', guide, re.M | re.S)
-        require(answers, f'{name}: missing website configuration example')
-        for example in answers:
-            subprocess.run([*PYTHON, '-c', 'import website as w; w.read_answers(w.read_questionnaire(w.laslog.ROOT)["fields"])'],
+        answers = re.findall(r'^(?:(<!-- laslog-migration-answers -->)\n)?```json\n(.*?)\n```', guide, re.M | re.S)
+        require(sorted(bool(marker) for marker, _ in answers) == [False, True],
+                f'{name}: expected one new-site and one marked migration example')
+        for marker, example in answers:
+            mode = "prior={key:'/private/' + key for key in ('handoff','service_file','tls_key')}" if marker else ''
+            subprocess.run([*PYTHON, '-c',
+                            'import website as w; w.read_answers(w.read_questionnaire(w.laslog.ROOT)["fields"]'
+                            + (', ' + mode if mode else '') + ')'],
                            cwd=ROOT / 'deploy', input=example, encoding='utf-8', check=True)
     for path in guides.values():
         text = re.sub(r'\\\n\s*', ' ', path.read_text('utf-8'))

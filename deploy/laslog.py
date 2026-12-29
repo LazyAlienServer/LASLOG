@@ -48,7 +48,7 @@ def check_package():
             require(hashlib.file_digest(stream, 'sha256').hexdigest() == digest, 'Release checksum mismatch.')
         files.add(relative)
     require({'web-dist/index.html', 'deploy/laslog.py', 'deploy/database/laslog_db.py',
-             'deploy/configure.toml', 'deploy/website.py',
+             'deploy/database/provision.py', 'deploy/host-files.toml', 'deploy/configure.toml', 'deploy/website.py',
              'tools/community-preflight/fixed-project-policy-review.py',
              CREDIT_REVIEW.relative_to(ROOT).as_posix(),
              'provenance/release.json', 'backend/' + APPLICATION.name,
@@ -124,21 +124,29 @@ def registration(path):
     return cfg
 
 
-def database_settings(profile):
+def passfile_prefix(profile):
+    return ':'.join([profile['host'].replace(':', r'\:'), profile['port'], profile['dbname'], profile['user']]) + ':'
+
+
+def exact_password(profile):
     # Use the same exact service/password tuple as psql; wildcard matches are not supported.
-    require('passfile' in profile, 'Each runtime service requires its own explicit passfile path.')
+    require('passfile' in profile, 'Each service requires its own explicit passfile path.')
     path = Path(profile['passfile'])
     private(path)
-    host = profile['host']
-    hostname = '[::1]' if host == '::1' else host
-    key = ':'.join([host.replace(':', r'\:'), profile['port'], profile['dbname'], profile['user']]) + ':'
+    key = passfile_prefix(profile)
     lines = [s for s in path.read_text('utf-8').splitlines() if s and not s.startswith('#')]
     require(len(lines) == 1 and lines[0].startswith(key),
-            'Use one exact pgpass line per runtime role (no wildcard or shared file).')
+            'Use one exact pgpass line per service (no wildcard or shared file).')
     raw = lines[0][len(key):]
     require(re.fullmatch(r'(?:[^:\\]|\\[:\\])+', raw), 'Use pgpass escaping for colon and backslash.')
+    return re.sub(r'\\([:\\])', r'\1', raw)
+
+
+def database_settings(profile):
+    host = profile['host']
+    hostname = '[::1]' if host == '::1' else host
     return {'url': f"jdbc:postgresql://{hostname}:{profile['port']}/{profile['dbname']}",
-            'username': profile['user'], 'password': text(re.sub(r'\\([:\\])', r'\1', raw))}
+            'username': profile['user'], 'password': text(exact_password(profile))}
 
 
 def make_settings(cfg, business, ledger, ledger_id, store, store_id, key):

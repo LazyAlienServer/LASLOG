@@ -26,10 +26,10 @@ MIGRATION = re.compile(r'V([1-9][0-9]*)__[^/]+\.sql')
 NUMBER = r'(?:0|[1-9][0-9]*)'
 VERSION = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc\.{NUMBER})?')
 SHA = r'[0-9a-f]{64}'
-DEPLOYMENT = ('deploy/laslog.py', 'deploy/website.py', 'deploy/configure.toml',
+DEPLOYMENT = ('deploy/laslog.py', 'deploy/website.py', 'deploy/configure.toml', 'deploy/host-files.toml',
               'deploy/compose.yml', 'deploy/Dockerfile',
               'deploy/Dockerfile.dockerignore', 'deploy/nginx.conf.example',
-              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example',
+              'deploy/database/laslog_db.py', 'deploy/database/provision.py', 'deploy/database/pg_service.conf.example',
               'tools/community-preflight/fixed-project-policy-review.py',
               'tools/community-preflight/work-credit-v103.sql')
 VERSIONED_TOOLS = ('deploy/laslog.py', 'deploy/database/laslog_db.py',
@@ -393,11 +393,51 @@ def verify_description(release):
     return version
 
 
+def verify_host_files(release):
+    path = release / 'deploy/host-files.toml'
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 4096, 'Missing or unsafe host file manifest')
+    spec = tomllib.loads(path.read_text('utf-8'))
+    required = {
+        'backup': {'website.json', 'nginx.conf', 'compose.env', 'config/application.yml', 'config/host-tool.yml',
+                   'release/deploy/configure.toml'},
+        'confirm': {'nginx.conf', 'config/application.yml', 'config/host-tool.yml', 'release/SHA256SUMS'},
+        'optional': {'minecraft.yml', 'compose.minecraft.yml'},
+    }
+    require(spec.keys() == {'format', *required} and type(spec['format']) is int and spec['format'] == 1,
+            'Wrong host file manifest format')
+    additional = re.compile(r'config/[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}\.(?:yml|yaml|toml|json|conf)')
+    coverage = {}
+    extra = set()
+    fixed = set().union(*required.values())
+    for field, minimum in required.items():
+        names = spec[field]
+        require(isinstance(names, list) and all(isinstance(name, str) for name in names),
+                f'Unsafe host file coverage: {field}')
+        unique = coverage[field] = set(names)
+        require(minimum <= unique and len(unique) == len(names) and unique & fixed == minimum,
+                f'Unsafe host file coverage: {field}')
+        extra.update(unique - minimum)
+    require(len(extra) <= 16 and all(additional.fullmatch(name) for name in extra),
+            'Unexpected additional host configuration path')
+    require(not coverage['optional'] & (coverage['backup'] | coverage['confirm']),
+            'Invalid optional host file coverage')
+    return spec
+
+
 def verify_distribution(release):
     release = release.absolute()
     python = [sys.executable, '-E', '-s', '-B', '-X', 'utf8']
     subprocess.run([*python, 'deploy/laslog.py', 'verify'], cwd=release, check=True)
     version = verify_description(release)
+    verify_host_files(release)
+    for action, options in {'plan': ('--admin-service-file', '--business-system-id'),
+                            'apply': ('--confirm', 'create-new-site'),
+                            'review': ('--psql', '--output'),
+                            'resume': ('--review', 'resume-new-site'),
+                            'wizard': ('--result', '--output')}.items():
+        usage = subprocess.check_output([*python, 'deploy/database/provision.py', action, '--help'],
+                                        cwd=release, encoding='utf-8')
+        require(all(option in usage for option in options), f'Invalid provision {action} entry point')
     # Valid, non-secret choices; .test names are never resolved by migrate-options.
     choices = {'site': 'candidate', 'issuer': 'sso.laslog.test', 'domain': 'logs.laslog.test',
                'idle_days': 7, 'absolute_days': 21, 'minecraft.enabled': True,
@@ -426,7 +466,7 @@ def verify_distribution(release):
                                     capture_output=True)
             require(result.returncode == 2 and not result.stdout and b'Traceback' not in result.stderr,
                     'The extracted upgrade command did not reject an unsupported invocation')
-    print('LASLOG configuration description, standalone migration options and offline upgrade CLI verified.')
+    print('LASLOG host file manifest, configuration, provisioning and offline upgrade CLI verified.')
 
 
 def verify_image(output, version, jar_digest):
