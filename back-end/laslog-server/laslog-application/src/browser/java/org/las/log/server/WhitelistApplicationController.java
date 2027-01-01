@@ -180,18 +180,7 @@ public final class WhitelistApplicationController {
             Authentication auth,
             ApiException denied)
             throws java.io.IOException {
-        if (denied.code() == ApiErrorCode.SSO_ACCESS_DENIED
-                || denied.code() == ApiErrorCode.SESSION_EXPIRED) {
-            try {
-                browserSession.endCurrent(auth, request, response);
-            } catch (RuntimeException unavailable) {
-                errors.write(request, response, ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                return;
-            } finally {
-                org.springframework.security.core.context.SecurityContextHolder.clearContext();
-            }
-        }
-        errors.write(request, response, denied.code());
+        browserSession.writeDenied(request, response, auth, denied, errors);
     }
 
     @ExceptionHandler(org.las.log.identity.session.SecurityStateException.class)

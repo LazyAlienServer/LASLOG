@@ -632,8 +632,15 @@ public final class SessionTokenCustody {
     }
 
     /** Protected business composition joins the caller's pinned SSO/domain transaction. */
+    public <T> T withCurrentLogin(LocalLoginHandle handle, Function<LoginFacts, T> operation) {
+        return withCurrentLogin(handle, null, operation);
+    }
+
+    /** Joins the same transaction, allowing a distinct denial only for proven login expiry. */
     public <T> T withCurrentLogin(
-            LocalLoginHandle handle, java.util.function.Function<LoginFacts, T> operation) {
+            LocalLoginHandle handle,
+            Supplier<? extends RuntimeException> expired,
+            Function<LoginFacts, T> operation) {
         if (!started) throw new SecurityStateException();
         return participating.execute(
                 status -> {
@@ -641,12 +648,14 @@ public final class SessionTokenCustody {
                             && handle.independent() != null
                             && !independentScopeActive(handle)) throw new SecurityStateException();
                     requireMarker();
-                    var login = active(handle);
+                    var login = active(handle, expired);
                     if (login == null) throw new SecurityStateException();
                     T result = operation.apply(login);
-                    if (invalidated.contains(handle.loginId())
-                            || !now().isBefore(login.idleExpiresAt())
+                    if (invalidated.contains(handle.loginId())) throw new SecurityStateException();
+                    if (!now().isBefore(login.idleExpiresAt())
                             || !now().isBefore(login.absoluteExpiresAt())) {
+                        if (expired != null && invalidated.add(login.loginId()))
+                            throw expired.get();
                         throw new SecurityStateException();
                     }
                     return result;
@@ -1246,6 +1255,11 @@ public final class SessionTokenCustody {
     }
 
     private SessionRow active(LocalLoginHandle handle) {
+        return active(handle, null);
+    }
+
+    private SessionRow active(
+            LocalLoginHandle handle, Supplier<? extends RuntimeException> expired) {
         if (handle == null
                 || !generation.equals(handle.processGeneration())
                 || invalidated.contains(handle.loginId())) {
@@ -1264,7 +1278,12 @@ public final class SessionTokenCustody {
         Instant time = now();
         if (!time.isBefore(session.idleExpiresAt())
                 || !time.isBefore(session.absoluteExpiresAt())) {
-            invalidated.add(session.loginId());
+            boolean newlyInvalidated = invalidated.add(session.loginId());
+            if (expired != null) {
+                // This transaction rolls back; the caller ends the login after it exits.
+                if (newlyInvalidated) throw expired.get();
+                return null;
+            }
             finish(session, time);
             return null;
         }

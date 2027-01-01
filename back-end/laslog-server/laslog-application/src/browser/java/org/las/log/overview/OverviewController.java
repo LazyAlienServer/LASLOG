@@ -240,17 +240,6 @@ public final class OverviewController {
             Authentication auth,
             ApiException denied)
             throws java.io.IOException {
-        if (denied.code() == ApiErrorCode.SSO_ACCESS_DENIED
-                || denied.code() == ApiErrorCode.SESSION_EXPIRED) {
-            try {
-                sessions.endCurrent(auth, request, response);
-            } catch (RuntimeException unavailable) {
-                errors.write(request, response, ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                return;
-            } finally {
-                org.springframework.security.core.context.SecurityContextHolder.clearContext();
-            }
-        }
-        errors.write(request, response, denied.code());
+        sessions.writeDenied(request, response, auth, denied, errors);
     }
 }

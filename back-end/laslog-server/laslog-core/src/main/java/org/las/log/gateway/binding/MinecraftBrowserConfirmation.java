@@ -163,6 +163,7 @@ public final class MinecraftBrowserConfirmation {
                 () ->
                         sessions.withCurrentLogin(
                                 actor.login(),
+                                () -> new ApiException(ApiErrorCode.SESSION_EXPIRED),
                                 login -> {
                                     if (!login.issuer().equals(actor.issuer())
                                             || !login.subject().equals(actor.subject()))

@@ -80,15 +80,7 @@ public final class MinecraftBrowserController {
             Authentication auth,
             ApiException denied)
             throws java.io.IOException {
-        if (denied.code() == ApiErrorCode.SSO_ACCESS_DENIED
-                || denied.code() == ApiErrorCode.SESSION_EXPIRED) {
-            try {
-                browserSession.endCurrent(auth, request, response);
-            } finally {
-                org.springframework.security.core.context.SecurityContextHolder.clearContext();
-            }
-        }
-        errors.write(request, response, denied.code());
+        browserSession.writeDenied(request, response, auth, denied, errors);
     }
 
     @ExceptionHandler(org.las.log.identity.session.SecurityStateException.class)

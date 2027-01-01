@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { impactReading, inspectImpact } from '../fixtures/operation-impact'
 import { directEntitlementFixture, governanceTargetFixture } from '../fixtures/entitlement-governance'
-import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
+import { managedFixture, principalId, serverFixture, serverFixtureTime, serverId } from '../fixtures/servers'
 import { applicationId } from '../fixtures/whitelist-applications'
 import { entitlementId } from '../fixtures/whitelist-review'
 const confirmation = /确认将此权益动作/
@@ -30,6 +30,7 @@ async function inspectTarget(page: Page) { await openEntitlements(page); await c
 async function inspectRemoval(page: Page) { await openEntitlements(page); await page.getByLabel('权益管理操作').selectOption('REMOVE'); await page.getByLabel('权益目标 LAS LOG 主体引用').fill(principalId); await page.getByRole('button', { name: '明确检查权益目标' }).click(); await page.getByLabel('目标的权益记录').selectOption(entitlementId); await page.getByRole('button', { name: '明确检查指定权益详情' }).click() }
 async function inspectOwn(page: Page) { await page.goto('/server-rules'); await page.getByLabel('本人申请的服务器引用').fill(serverId); await page.getByRole('button', { name: '读取本人独立白名单权益' }).click(); await page.getByLabel('本人权益记录', { exact: true }).selectOption(entitlementId); await page.getByRole('button', { name: '明确读取本人权益详情' }).click() }
 test('direct member grant is explicit, versioned and independent of password and paused intake', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(serverFixtureTime))
   await identity(page); let commands = 0
   await page.route(`**/api/v1/servers/${serverId}`, route => route.request().method() === 'GET' ? route.fulfill({ headers: { ETag: '"v3"' }, json: serverFixture('3') }) : route.fulfill({ headers: { ETag: '"v4"' }, json: { ...serverFixture('4'), name: 'Updated server' } }))
   await page.route(`**/api/v1/servers/${serverId}/entitlements`, route => { commands++; expect(route.request().headers()['if-match']).toBe('"v4"'); expect(route.request().headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/); expect(route.request().postDataJSON()).toEqual({ principalId, expiresAt: null, reason: 'reason', confirmed: true }); return route.fulfill({ json: { data: { entitlementId, repeated: false } } }) })

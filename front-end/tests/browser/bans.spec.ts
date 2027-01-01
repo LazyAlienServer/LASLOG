@@ -36,7 +36,16 @@ async function review(page: Page) {
 test('ban creation is explicit checked target/server version and requires no extra password', async ({ page }) => {
   await identity(page); await page.route(`**/api/v1/servers/${serverId}/bans/targets/${principalId}`, route => route.fulfill({ json: { data: banTargetFixture() } })); let commands = 0
   await page.route(`**/api/v1/servers/${serverId}/bans`, route => { commands++; expect(route.request().headers()['if-match']).toBe('"v3"'); expect(route.request().headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/); expect(route.request().postDataJSON()).toEqual({ principalId, reason: 'reason', expiresAt: null, confirmed: true }); return route.fulfill({ json: { data: { id: banId, repeated: false } } }) })
-  await managed(page); await target(page); await page.getByLabel('封禁治理理由（必填，最多512字符）').fill('reason'); await inspectImpact(page); await page.getByRole('checkbox', { name: /确认对已检查的目标、封禁/ }).check(); await page.getByLabel('封禁到期时间（可选，UTC Z）').fill('2027-01-01T00:00:00Z'); await expect(page.getByRole('checkbox', { name: /确认对已检查的目标、封禁/ })).not.toBeChecked(); await page.getByLabel('封禁到期时间（可选，UTC Z）').fill(''); await inspectImpact(page); await page.getByRole('checkbox', { name: /确认对已检查的目标、封禁/ }).check(); await page.getByRole('button', { name: '明确提交封禁治理动作' }).click(); await expect(page.getByText('封禁治理结果已确认：已创建封禁', { exact: false })).toBeVisible(); expect(commands).toBe(1); expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
+  await managed(page); await target(page); await page.getByLabel('封禁治理理由（必填，最多512字符）').fill('reason'); await inspectImpact(page)
+  const confirmation = page.getByRole('checkbox', { name: /确认对已检查的目标、封禁/ })
+  const expiry = page.getByLabel('封禁到期时间（可选，UTC Z）')
+  await confirmation.check()
+  await expiry.fill(new Date(Date.now() + 86_400_000).toISOString())
+  await expect(confirmation).not.toBeChecked()
+  await expiry.fill('')
+  await inspectImpact(page)
+  await confirmation.check()
+  await page.getByRole('button', { name: '明确提交封禁治理动作' }).click(); await expect(page.getByText('封禁治理结果已确认：已创建封禁', { exact: false })).toBeVisible(); expect(commands).toBe(1); expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
 })
 test('self-target is visible as a prohibited operation and never becomes confirmed', async ({ page }) => {
   await identity(page); await page.route(`**/api/v1/servers/${serverId}/bans/targets/${principalId}`, route => route.fulfill({ json: { data: { ...banTargetFixture(), selfTarget: true } } })); await managed(page); await target(page); await expect(page.getByText('目标为本人，禁止创建或解除本人封禁。', { exact: true })).toBeVisible(); await page.getByLabel('封禁治理理由（必填，最多512字符）').fill('reason'); await expect(page.getByRole('checkbox', { name: /确认对已检查的目标、封禁/ })).toBeDisabled()

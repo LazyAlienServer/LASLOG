@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { changeServerRole, decodeManagedServers, decodeServerDetail, decodeServerRole, editServer, fetchServerPresentation, normalizeConnectionAddress, normalizeServerDisplayFields, normalizeServerLinks, normalizeServerText, safeServerUrl } from '../../app/utils/servers'
-import { managedFixture, principalId, roleFixture, serverFixture, serverId } from '../fixtures/servers'
-afterEach(() => vi.unstubAllGlobals())
+import { managedFixture, principalId, roleFixture, serverFixture, serverFixtureTime, serverId } from '../fixtures/servers'
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 describe('actual managed-server wire contract', () => {
   it('keeps inherited and scoped list sources distinct and strips arbitrary allow metadata', () => {
     expect(decodeManagedServers({ ...managedFixture(), allowed: true })).not.toHaveProperty('allowed')
@@ -81,6 +84,7 @@ describe('actual managed-server wire contract', () => {
     expect(JSON.parse(init.body)).toEqual({ name: 'Edited', summary: null, confirmed: true })
   })
   it('never retries a conflicting mutation and rejects malformed role targeting before requests', async () => {
+    vi.setSystemTime(serverFixtureTime)
     const checked = decodeServerDetail(serverFixture())
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' })).mockResolvedValueOnce(Response.json({ error: { code: 'VERSION_CONFLICT' } }, { status: 412 }))
     vi.stubGlobal('fetch', fetcher)

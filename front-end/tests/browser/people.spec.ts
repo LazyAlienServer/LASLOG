@@ -449,6 +449,8 @@ test('a selected credit can be retried independently and pending invitations do 
 })
 
 test('existing project author approves exact-work coedit only after reading the renewed disclosure', async ({ page }, testInfo) => {
+  const acceptedAt = '2090-02-02T00:00:00Z'
+  await page.clock.setFixedTime(new Date(acceptedAt))
   await entered(page, 'MEMBER')
   const workId = 'aa254809-8807-48df-b3be-8b849d233bd2'
   const projectId = 'aa254809-8807-48df-b3be-8b849d233bd3'
@@ -478,7 +480,7 @@ test('existing project author approves exact-work coedit only after reading the 
     pending = false
     return route.fulfill({ json: { data: {
       operationId: 'aa254809-8807-48df-b3be-8b849d233bd6', workId, targetId: requestId,
-      action: 'WORK_ATTRIBUTION_ACCEPTED', outcome: 'SUCCEEDED', repeated: false, acceptedAt: '2090-02-02T00:00:00Z', workVersion: '2', filesVersion: '0',
+      action: 'WORK_ATTRIBUTION_ACCEPTED', outcome: 'SUCCEEDED', repeated: false, acceptedAt, workVersion: '2', filesVersion: '0',
     } } })
   })
   await page.goto('/works')

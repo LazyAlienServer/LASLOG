@@ -12,6 +12,8 @@
 
 ## 状态撤销与权限
 
+浏览器检查或确认 Minecraft 登录请求时，如果会话已过期或 SSO 明确拒绝访问，LASLOG 会尝试结束当前登录。确认过程中核实本次登录已到期时，先回滚确认，再清理登录。登录状态暂时无法核实时，不推断为过期。若这一步失败，接口返回 `503 AUTHORIZATION_STATE_UNAVAILABLE`。客户端不能据此认定已退出，也不要自动重发确认请求。
+
 **看人员资料时要区分调用者和目标。** `GET /api/v1/people` 与 `GET /api/v1/profiles/{selector}` 要求合资格且已初始化的正式成员，访客不能通过社区头像 URL 绕过限制。只有符合条件的正式成员目标在单人详情中披露 QQ。`GET /api/v1/admin/people` 不返回 QQ；`POST /api/v1/admin/members/{principalId}/contact` 是独立的特殊治理操作。目标按[本地资料规则](../platform/profile-contract.md)核验，不逐人查询 SSO。
 
 社区目录传入 `page` 时启用数字分页，总数只统计当前调用者有权查看且符合筛选的资料。行内不返回简介、联系方式或游戏绑定；可附带获准的正式成员活动摘要，不附带访客活动。省略 `page` 则保留原有游标响应和披露规则。治理查询及业务选人仍只用受保护游标。

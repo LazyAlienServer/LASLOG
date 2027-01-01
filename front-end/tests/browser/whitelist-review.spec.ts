@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { entitlementFixture, reviewedFixture, reviewPreviewFixture } from '../fixtures/whitelist-review'
 import { queuePage, queueRecord } from '../fixtures/server-queues'
 import { applicationId, applicationsFixture, checkedApplicationRules } from '../fixtures/whitelist-applications'
-import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
+import { managedFixture, principalId, serverFixture, serverFixtureTime, serverId } from '../fixtures/servers'
 async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
@@ -21,6 +21,7 @@ test('approval is an explicit checked-version atomic decision with no automatic 
   await inspect(page); expect(commands).toBe(0); await expect(page.getByRole('button', { name: '明确提交审核决定' })).toBeDisabled(); await page.getByRole('checkbox', { name: /确认按当前预览的申请/ }).check(); await page.getByRole('button', { name: '明确提交审核决定' }).click(); await expect(page.getByText('批准与独立成员权益已原子提交', { exact: false })).toBeVisible(); expect(commands).toBe(1); expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
 })
 test('rejection requires reason and decision changes clear confirmation and optional expiry', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(serverFixtureTime))
   await identity(page); let commands = 0
   await page.route(`**/api/v1/servers/${serverId}/applications/${applicationId}/review`, route => { commands++; expect(route.request().postDataJSON()).toEqual({ decision: 'REJECT', note: 'not ready', expiresAt: null, confirmed: true }); return route.fulfill({ json: { data: { application: reviewedFixture('REJECT', 'not ready'), alreadyProcessed: false } } }) })
   await inspect(page); await page.getByLabel('批准权益的到期时间（可选，UTC Z）').fill('2027-01-01T00:00:00Z'); await page.getByRole('checkbox', { name: /确认按当前预览的申请/ }).check(); await page.getByLabel('审核决定', { exact: true }).selectOption('REJECT'); await expect(page.getByRole('checkbox', { name: /确认按当前预览的申请/ })).not.toBeChecked(); await expect(page.getByRole('button', { name: '明确提交审核决定' })).toBeDisabled(); await page.getByLabel('审核意见／理由（最多512字符）').fill('not ready'); await page.getByRole('checkbox', { name: /确认按当前预览的申请/ }).check(); await page.getByRole('button', { name: '明确提交审核决定' }).click(); await expect(page.getByText('拒绝结果已提交', { exact: false })).toBeVisible(); expect(commands).toBe(1)

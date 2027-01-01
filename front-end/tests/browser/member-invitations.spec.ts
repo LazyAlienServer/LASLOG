@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { memberInvitationFixture, memberOfferFixture, memberRulesId, memberToken, memberInvitationId } from '../fixtures/member-invitations'
-import { principalId, serverId, managedFixture, serverFixture } from '../fixtures/servers'
+import { principalId, serverId, managedFixture, serverFixture, serverFixtureTime } from '../fixtures/servers'
 import { entitlementId } from '../fixtures/whitelist-review'
 import { replacementId } from '../fixtures/renewal'
 async function identity(page: Page, admin = false) {
@@ -102,6 +102,7 @@ test('a lost redemption reply is recovered by UUID and stale rules require a fre
   expect({ redemptions, consents, reads }).toEqual({ redemptions: 1, consents: 2, reads: 3 })
 })
 test('attached signing binds checked revisions, invalidates confirmation on changes and shows bearer only once', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(serverFixtureTime))
   let commands = 0; const keys: string[] = []; await page.route('**/api/v1/admin/invitations', route => { commands++; keys.push(route.request().headers()['idempotency-key']!); expect(route.request().postDataJSON()).toEqual({ kind: 'MEMBER_INVITATION', maxRedemptions: 1, lifetimeDays: 7, targetPrincipalId: null, serverEntitlements: [{ serverId, expiresAt: null, expectedServerRevision: '3' }], reason: 'reason', confirmed: true }); return route.fulfill({ json: { data: { invitationId: memberInvitationId, expiresAt: '2099-10-20T00:00:00Z', token: commands === 1 ? memberToken : null, repeated: commands > 1 } } }) })
   await signer(page); const checkbox = page.getByRole('checkbox', { name: /确认封存这些成员服务器权益/ }); await checkbox.check(); await page.getByLabel('附加权益截止 1（可选，绝对UTC Z）').fill('2099-01-01T00:00:00Z'); await expect(checkbox).not.toBeChecked(); await page.getByLabel('附加权益截止 1（可选，绝对UTC Z）').fill(''); await checkbox.check(); await page.getByRole('button', { name: '明确签发附加成员权益邀请' }).click()
   await expect(page.getByLabel('一次性交付邀请码')).toHaveCount(0)
