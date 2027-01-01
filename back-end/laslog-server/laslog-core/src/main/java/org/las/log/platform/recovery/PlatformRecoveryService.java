@@ -8,7 +8,6 @@ import java.util.function.Supplier;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
-import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.session.PasswordEvidenceCustody;
@@ -41,9 +40,6 @@ public final class PlatformRecoveryService {
             boolean member,
             boolean suspended,
             boolean usable) {}
-
-    private record AdminEvidence(
-            List<RecoveryMapper.Administrator> rows, List<SsoAccessObservation> observations) {}
 
     private final RecoveryMapper mapper;
     private final EntryMapper entry;
@@ -118,13 +114,13 @@ public final class PlatformRecoveryService {
     }
 
     public State activate(EntryActor actor, UUID id) {
-        var admins = adminEvidence();
+        var admins = RecoveryAdministrators.read(mapper, issuer, access);
         return browser(
                 actor,
                 admins,
                 () -> {
                     var gate = mapper.lockGate();
-                    checkAdminSnapshot(admins);
+                    admins.requireUnchanged(mapper.administrators());
                     var claim = mapper.lockClaim(id);
                     own(claim, actor);
                     if ("CLOSED".equals(claim.state())
@@ -137,7 +133,7 @@ public final class PlatformRecoveryService {
                     claimTime(claim);
                     if (!"HOST_CONFIRMED".equals(claim.state()) || claim.receipt() == null)
                         invalid();
-                    checkMode(gate, claim.mode(), admins);
+                    admins.requireMode(gate.initialized(), claim.mode());
                     audit(
                             id,
                             null,
@@ -169,7 +165,7 @@ public final class PlatformRecoveryService {
     }
 
     public List<AdministratorView> administrators(EntryActor actor, UUID claimId) {
-        var snapshot = adminEvidence();
+        var snapshot = RecoveryAdministrators.read(mapper, issuer, access);
         return browser(
                 actor,
                 snapshot,
@@ -178,7 +174,7 @@ public final class PlatformRecoveryService {
                     var claim = mapper.lockClaim(claimId);
                     own(claim, actor);
                     recoveryTime(claim);
-                    checkAdminSnapshot(snapshot);
+                    snapshot.requireUnchanged(mapper.administrators());
                     return snapshot.rows().stream()
                             .map(
                                     admin ->
@@ -189,7 +185,7 @@ public final class PlatformRecoveryService {
                                                     admin.active(),
                                                     admin.member(),
                                                     admin.suspended(),
-                                                    usable(admin, snapshot)))
+                                                    snapshot.usable(admin)))
                             .toList();
                 });
     }
@@ -202,7 +198,7 @@ public final class PlatformRecoveryService {
                 || reason.isBlank()
                 || reason.length() > 512
                 || reason.chars().anyMatch(Character::isISOControl)) invalid();
-        var snapshot = adminEvidence();
+        var snapshot = RecoveryAdministrators.read(mapper, issuer, access);
         return browser(
                 actor,
                 snapshot,
@@ -211,11 +207,11 @@ public final class PlatformRecoveryService {
                     var claim = mapper.lockClaim(claimId);
                     own(claim, actor);
                     recoveryTime(claim);
-                    checkAdminSnapshot(snapshot);
+                    snapshot.requireUnchanged(mapper.administrators());
                     if (mapper.pendingOperation(claimId) != null) invalid();
                     if ("ESTABLISH_SELF".equals(action)) {
                         if (target != null) invalid();
-                        noUsable(snapshot);
+                        snapshot.requireNoUsable();
                     } else if ("SUSPEND_ADMIN".equals(action)) {
                         var admin =
                                 snapshot.rows().stream()
@@ -225,7 +221,7 @@ public final class PlatformRecoveryService {
                                                 () ->
                                                         new ApiException(
                                                                 ApiErrorCode.STATE_CONFLICT));
-                        if (usable(admin, snapshot) || !admin.active()) invalid();
+                        if (snapshot.usable(admin) || !admin.active()) invalid();
                     } else if (target != null) invalid();
                     var operation =
                             new RecoveryOperation(
@@ -267,7 +263,7 @@ public final class PlatformRecoveryService {
     }
 
     public State apply(EntryActor actor, UUID operationId) {
-        var snapshot = adminEvidence();
+        var snapshot = RecoveryAdministrators.read(mapper, issuer, access);
         return browser(
                 actor,
                 snapshot,
@@ -279,7 +275,7 @@ public final class PlatformRecoveryService {
                     own(claim, actor);
                     if ("APPLIED".equals(operation.state())) return view(claim);
                     recoveryTime(claim);
-                    checkAdminSnapshot(snapshot);
+                    snapshot.requireUnchanged(mapper.administrators());
                     if (!"HOST_CONFIRMED".equals(operation.state()) || operation.receipt() == null)
                         invalid();
                     audit(
@@ -293,7 +289,7 @@ public final class PlatformRecoveryService {
                             operation.reason());
                     switch (operation.action()) {
                         case "ESTABLISH_SELF" -> {
-                            noUsable(snapshot);
+                            snapshot.requireNoUsable();
                             establish(
                                     actor,
                                     claim,
@@ -311,7 +307,7 @@ public final class PlatformRecoveryService {
                                                     () ->
                                                             new ApiException(
                                                                     ApiErrorCode.STATE_CONFLICT));
-                            if (usable(target, snapshot)) invalid();
+                            if (snapshot.usable(target)) invalid();
                             require(mapper.suspendAdministrator(target.id()));
                         }
                         case "CLOSE_RECOVERY" -> require(mapper.close(claim.id()));
@@ -341,10 +337,10 @@ public final class PlatformRecoveryService {
     }
 
     private <T> T browser(EntryActor actor, Supplier<T> work) {
-        return browser(actor, new AdminEvidence(List.of(), List.of()), work);
+        return browser(actor, new RecoveryAdministrators(List.of(), List.of()), work);
     }
 
-    private <T> T browser(EntryActor actor, AdminEvidence admins, Supplier<T> work) {
+    private <T> T browser(EntryActor actor, RecoveryAdministrators admins, Supplier<T> work) {
         var observed = access.current(actor.subject());
         if (!issuer.equals(actor.issuer()) || !actor.issuer().equals(observed.issuer())) invalid();
         if (observed.state().decision() != SsoAccessState.Decision.ALLOWED)
@@ -386,60 +382,6 @@ public final class PlatformRecoveryService {
                                                 return work.get();
                                             });
                                 }));
-    }
-
-    private AdminEvidence adminEvidence() {
-        var rows = mapper.administrators();
-        if (rows.size() > 100) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        var observations =
-                rows.stream()
-                        .filter(
-                                row ->
-                                        row.active()
-                                                && row.member()
-                                                && !row.suspended()
-                                                && !row.terminal())
-                        .map(
-                                row -> {
-                                    if (!issuer.equals(row.issuer()))
-                                        throw new ApiException(
-                                                ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                                    return access.current(row.subject());
-                                })
-                        .toList();
-        return new AdminEvidence(rows, observations);
-    }
-
-    private void checkAdminSnapshot(AdminEvidence snapshot) {
-        if (!mapper.administrators().equals(snapshot.rows()))
-            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-    }
-
-    private boolean usable(RecoveryMapper.Administrator admin, AdminEvidence snapshot) {
-        return admin.active()
-                && admin.member()
-                && !admin.suspended()
-                && !admin.terminal()
-                && snapshot.observations().stream()
-                        .anyMatch(
-                                row ->
-                                        row.subject().equals(admin.subject())
-                                                && row.state().decision()
-                                                        == SsoAccessState.Decision.ALLOWED);
-    }
-
-    private void noUsable(AdminEvidence snapshot) {
-        if (snapshot.rows().stream().anyMatch(row -> usable(row, snapshot)))
-            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-    }
-
-    private void checkMode(RecoveryMapper.Gate gate, String mode, AdminEvidence snapshot) {
-        if ("BOOTSTRAP".equals(mode)) {
-            if (gate.initialized() || !snapshot.rows().isEmpty()) invalid();
-        } else {
-            if (!gate.initialized()) invalid();
-            noUsable(snapshot);
-        }
     }
 
     private void establish(
