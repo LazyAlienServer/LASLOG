@@ -28,6 +28,33 @@ final class PollPageQuery {
         return new PollService.Page<>(details(window.rows()), window.next(cursors, binding, page));
     }
 
+    PollService.Page<PollService.Detail> pendingPage(
+            ProtectedCursor.Context binding,
+            ProtectedCursor.Page page,
+            List<PollMapper.PendingDecision> candidates,
+            Predicate<PollMapper.PendingDecision> visible) {
+        var window =
+                VisibleWindow.select(
+                        candidates, binding.limit(), visible, PollMapper.PendingDecision::pollId);
+        return new PollService.Page<>(
+                pendingDetails(window.rows()), window.next(cursors, binding, page));
+    }
+
+    private List<PollService.Detail> pendingDetails(List<PollMapper.PendingDecision> selected) {
+        if (selected.isEmpty()) return List.of();
+        // Both queries use the database's poll_id ordering.
+        var rows = polls.pendingPageRows(selected);
+        if (rows.size() != selected.size())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        for (int i = 0; i < rows.size(); i++) {
+            var expected = selected.get(i);
+            var row = rows.get(i);
+            if (!expected.pollId().equals(row.pollId()) || expected.version() != row.version())
+                throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        }
+        return details(rows);
+    }
+
     List<PollService.Detail> details(List<PollMapper.Row> rows) {
         if (rows.isEmpty()) return List.of();
         var options = new HashMap<UUID, List<PollMapper.Option>>();

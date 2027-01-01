@@ -7,6 +7,24 @@
 <resultMap id="count" type="org.las.log.poll.PollMapper$Count"><constructor><arg column="option_id" javaType="java.util.UUID"/><arg column="total" javaType="_long"/></constructor></resultMap>
 <insert id="insert">INSERT INTO laslog.polls(poll_id,scope_kind,server_id,project_id,title,description,state,archived,ever_opened,version,privacy,selection_mode,max_selections,abstention,result_visibility,outcome_type,quorum,ratio_numerator,ratio_denominator,visitor_admission,visitor_voting,deadline,opened_at,closed_at,cancelled_at,cancellation_reason,cancelled_by,created_at,updated_at,notify_eligible) VALUES(#{pollId},#{scopeKind},#{serverId},#{projectId},#{title},#{description},#{state},#{archived},#{everOpened},#{version},#{privacy},#{selectionMode},#{maxSelections},#{abstention},#{resultVisibility},#{outcomeType},#{quorum},#{ratioNumerator},#{ratioDenominator},#{visitorAdmission},#{visitorVoting},#{deadline},#{openedAt},#{closedAt},#{cancelledAt},#{cancellationReason},#{cancelledBy},#{createdAt},#{updatedAt},#{notifyEligible})</insert>
 <select id="find" resultMap="row">SELECT * FROM laslog.polls WHERE poll_id=#{id}</select>
+<resultMap id="visitorScope" type="org.las.log.poll.PollMapper$VisitorScope" autoMapping="false">
+    <constructor>
+        <arg column="poll_id" javaType="java.util.UUID"/>
+        <arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="project_id" javaType="java.util.UUID"/>
+        <arg column="state" javaType="java.lang.String"/>
+        <arg column="archived" javaType="_boolean"/>
+        <arg column="version" javaType="_long"/>
+        <arg column="visitor_admission" javaType="_boolean"/>
+        <arg column="visitor_voting" javaType="_boolean"/>
+        <arg column="deadline" javaType="java.time.Instant"/>
+    </constructor>
+</resultMap>
+<select id="visitorScope" resultMap="visitorScope" useCache="false">
+    SELECT poll_id,server_id,project_id,state,archived,version,visitor_admission,visitor_voting,deadline
+    FROM laslog.polls
+    WHERE poll_id=#{id}
+</select>
 <select id="lock" resultMap="row">SELECT * FROM laslog.polls WHERE poll_id=#{id} FOR UPDATE</select>
 <update id="update">UPDATE laslog.polls SET state=#{state},archived=#{archived},ever_opened=#{everOpened},version=version+1,deadline=#{deadline},opened_at=#{openedAt},closed_at=#{closedAt},cancelled_at=#{cancelledAt},cancellation_reason=#{cancellationReason},cancelled_by=#{cancelledBy},updated_at=#{updatedAt} WHERE poll_id=#{pollId} AND version=#{version}</update>
 <update id="materializeDeadline">
@@ -70,7 +88,34 @@
 <update id="saveDraft">UPDATE laslog.polls SET title=#{title},description=#{description},privacy=#{privacy},selection_mode=#{selectionMode},max_selections=#{maxSelections},abstention=#{abstention},result_visibility=#{resultVisibility},outcome_type=#{outcomeType},quorum=#{quorum},ratio_numerator=#{ratioNumerator},ratio_denominator=#{ratioDenominator},visitor_admission=#{visitorAdmission},visitor_voting=#{visitorVoting},deadline=#{deadline},updated_at=#{updatedAt},notify_eligible=#{notifyEligible},version=version+1 WHERE poll_id=#{pollId} AND version=#{version} AND state='DRAFT' AND NOT ever_opened</update>
 <delete id="clearOptions">DELETE FROM laslog.poll_options WHERE poll_id=#{id}</delete>
 <select id="currentRetained" resultMap="ballot">SELECT b.ballot_id,b.poll_id,b.principal_id,b.state,b.abstention,b.accepted_at,b.ended_at,b.history_until,CASE WHEN p.privacy='PROTECTED' THEN COALESCE(laslog.poll_hard_cutoff(p.poll_id),b.association_until) ELSE b.association_until END association_until FROM laslog.poll_ballots b JOIN laslog.polls p USING(poll_id) WHERE b.poll_id=#{poll} AND b.principal_id=#{principal} AND b.state='CURRENT' AND p.state&lt;&gt;'CANCELLED' AND (b.association_until IS NULL OR b.association_until&gt;#{at}) AND (laslog.poll_hard_cutoff(p.poll_id) IS NULL OR laslog.poll_hard_cutoff(p.poll_id)&gt;#{at})</select>
-<select id="pendingDecisions" resultMap="row">SELECT * FROM laslog.polls WHERE state='OPEN' AND outcome_type='DECISION' AND (deadline IS NULL OR deadline&gt;#{at})<if test="after != null"> AND poll_id&gt;#{after}</if> ORDER BY poll_id LIMIT #{limit}</select>
+<resultMap id="pendingDecision" type="org.las.log.poll.PollMapper$PendingDecision" autoMapping="false">
+    <constructor>
+        <arg column="poll_id" javaType="java.util.UUID"/>
+        <arg column="scope_kind" javaType="java.lang.String"/>
+        <arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="project_id" javaType="java.util.UUID"/>
+        <arg column="visitor_admission" javaType="_boolean"/>
+        <arg column="visitor_voting" javaType="_boolean"/>
+        <arg column="version" javaType="_long"/>
+    </constructor>
+</resultMap>
+<select id="pendingDecisions" resultMap="pendingDecision">
+    SELECT poll_id,scope_kind,server_id,project_id,visitor_admission,visitor_voting,version
+    FROM laslog.polls
+    WHERE state='OPEN' AND outcome_type='DECISION' AND (deadline IS NULL OR deadline&gt;#{at})
+    <if test="after != null">AND poll_id&gt;#{after}</if>
+    ORDER BY poll_id LIMIT #{limit}
+</select>
+<select id="pendingPageRows" resultMap="row" useCache="false">
+    SELECT poll_id,scope_kind,server_id,project_id,title,description,state,archived,ever_opened,version,
+           privacy,selection_mode,max_selections,abstention,result_visibility,outcome_type,quorum,
+           ratio_numerator,ratio_denominator,visitor_admission,visitor_voting,deadline,opened_at,closed_at,
+           cancelled_at,cancellation_reason,cancelled_by,created_at,updated_at,notify_eligible
+    FROM laslog.polls
+    WHERE (poll_id,version) IN
+    <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.pollId},#{row.version})</foreach>
+    ORDER BY poll_id
+</select>
     <resultMap id="pendingAction" type="org.las.log.poll.PollMapper$PendingAction">
         <constructor>
             <arg column="poll_id" javaType="java.util.UUID"/>

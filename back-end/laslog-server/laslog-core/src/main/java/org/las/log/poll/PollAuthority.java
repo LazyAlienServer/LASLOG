@@ -179,25 +179,25 @@ public final class PollAuthority {
         return true;
     }
 
-    PendingVisitors pendingVisitors(Facts caller, List<PollMapper.Row> candidates) {
+    PendingVisitors pendingVisitors(Facts caller, List<PollMapper.PendingDecision> candidates) {
         return new PendingVisitors(caller, candidates);
     }
 
     final class PendingVisitors implements AutoCloseable {
         private final Facts caller;
-        private final List<PollMapper.Row> candidates;
+        private final List<PollMapper.PendingDecision> candidates;
         private VisitorAssignmentService.PollRead read;
 
-        private PendingVisitors(Facts caller, List<PollMapper.Row> candidates) {
+        private PendingVisitors(Facts caller, List<PollMapper.PendingDecision> candidates) {
             this.caller = caller;
             this.candidates = candidates;
         }
 
-        boolean audience(PollMapper.Row row) {
+        boolean audience(PollMapper.PendingDecision row) {
             return PollAuthority.this.audience(caller, row, this::visitor);
         }
 
-        void requireVoteEligibility(PollMapper.Row row) {
+        void requireVoteEligibility(PollMapper.PendingDecision row) {
             requireVoteEligibilityAfterAudience(caller, row, this::visitor);
         }
 
