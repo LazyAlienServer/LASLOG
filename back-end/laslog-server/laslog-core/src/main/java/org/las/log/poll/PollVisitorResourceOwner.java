@@ -49,7 +49,7 @@ public final class PollVisitorResourceOwner implements VisitorResourceOwner {
     }
 
     public Resource resolve(UUID id, VisitorCapability c) {
-        var p = polls.find(id);
+        var p = polls.visitorScope(id);
         if (p == null) return null;
         Scope scope;
         boolean admitted = p.visitorAdmission();
@@ -84,7 +84,7 @@ public final class PollVisitorResourceOwner implements VisitorResourceOwner {
         if (!supports(c) || scope.type() != type() || polls.lock(scope.id()) == null) unavailable();
     }
 
-    private Scope own(PollMapper.Row p, VisitorCapability c, Resource parent) {
+    private Scope own(PollMapper.VisitorEligibility p, VisitorCapability c, Resource parent) {
         boolean available = !p.state().equals("DRAFT") && !p.archived();
         if (c == VisitorCapability.POLL_VOTE)
             available =

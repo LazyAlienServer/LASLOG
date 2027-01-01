@@ -39,7 +39,7 @@ public interface PollMapper {
             Instant createdAt,
             Instant updatedAt,
             boolean notifyEligible)
-            implements Audience {
+            implements Audience, VisitorEligibility {
         Row withDescription(String body) {
             if (Objects.equals(description, body)) return this;
             return new Row(
@@ -75,6 +75,34 @@ public interface PollMapper {
                     notifyEligible);
         }
     }
+
+    sealed interface VisitorEligibility permits Row, VisitorScope {
+        UUID pollId();
+
+        UUID projectId();
+
+        String state();
+
+        boolean archived();
+
+        long version();
+
+        boolean visitorVoting();
+
+        Instant deadline();
+    }
+
+    record VisitorScope(
+            UUID pollId,
+            UUID serverId,
+            UUID projectId,
+            String state,
+            boolean archived,
+            long version,
+            boolean visitorAdmission,
+            boolean visitorVoting,
+            Instant deadline)
+            implements VisitorEligibility {}
 
     record Option(UUID optionId, String label, int position) {}
 
@@ -155,6 +183,8 @@ public interface PollMapper {
     int anchor(@Param("id") UUID id);
 
     Row find(@Param("id") UUID id);
+
+    VisitorScope visitorScope(@Param("id") UUID id);
 
     Row lock(@Param("id") UUID id);
 
@@ -237,8 +267,20 @@ public interface PollMapper {
     Ballot currentRetained(
             @Param("poll") UUID poll, @Param("principal") UUID principal, @Param("at") Instant at);
 
-    List<Row> pendingDecisions(
+    List<PendingDecision> pendingDecisions(
             @Param("at") Instant at, @Param("after") UUID after, @Param("limit") int limit);
+
+    List<Row> pendingPageRows(@Param("rows") List<PendingDecision> rows);
+
+    record PendingDecision(
+            UUID pollId,
+            String scopeKind,
+            UUID serverId,
+            UUID projectId,
+            boolean visitorAdmission,
+            boolean visitorVoting,
+            long version)
+            implements Audience {}
 
     interface Audience {
         UUID pollId();

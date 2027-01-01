@@ -759,12 +759,12 @@ public final class PollService {
                             polls.pendingDecisions(now(), page.lastId(), VisibleWindow.SCAN_LIMIT);
                     if (rows.isEmpty()) return new Page<>(List.of(), null);
                     var principal = c.caller().id();
-                    var ids = rows.stream().map(PollMapper.Row::pollId).toList();
+                    var ids = rows.stream().map(PollMapper.PendingDecision::pollId).toList();
                     var voted = polls.currentPollIds(principal, ids);
                     Page<Detail> result;
                     try (var authorityRead = authority.pendingVisitors(c.caller(), rows)) {
                         result =
-                                pages.page(
+                                pages.pendingPage(
                                         binding,
                                         page,
                                         rows,
@@ -785,15 +785,21 @@ public final class PollService {
                                             }
                                         });
                     }
-                    // A concurrent vote after the scan must not surface a stale decision as
-                    // actionable.
-                    if (!result.items().isEmpty()
-                            && !polls.currentPollIds(
-                                            principal,
-                                            result.items().stream()
-                                                    .map(item -> item.poll().pollId())
-                                                    .toList())
-                                    .isEmpty()) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    if (!result.items().isEmpty()) {
+                        var pageIds = new ArrayList<UUID>(result.items().size());
+                        for (var item : result.items()) {
+                            if (!"OPEN".equals(item.effectiveState()))
+                                throw new ApiException(
+                                        ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                            var poll = item.poll();
+                            var deadline = poll.deadline();
+                            if (deadline != null) time.before(deadline);
+                            pageIds.add(poll.pollId());
+                        }
+                        // A concurrent vote must not surface a stale decision as actionable.
+                        if (!polls.currentPollIds(principal, pageIds).isEmpty())
+                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    }
                     return result;
                 });
     }

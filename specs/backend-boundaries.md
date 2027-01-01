@@ -182,9 +182,23 @@ Revert a query or fanout slice with its caller, owner mapper, SQL and wiring tog
 | Pending decisions, read-only visitor / 待决投票，只读访客 | 309 → 136 | 135.842/147.396 → 57.564/75.197 |
 | Pending decisions, member / 待决投票，正式成员 | 25 → 25 | 18.189/35.894 → 17.931/32.136 |
 
-In the primary trace, mixed-visitor pending `VisitorMapper.domains` prepares fell 152 → 2 and `scope` fell 60 → 26, with one batched `scopes` prepare. Visitor Home `SERVERS` used 27 → 3 registry prepares. Full Home entry prepares fell 54 → 42; authorization, session and entry still account for 143 of its 192 prepares. Three work-list prepares were replaced by three `workspacePreview` prepares, not eliminated. These are prepared statements, not a count of removed authority checks. Exact `Poll.find` owner reads intentionally still scale with candidates visited in order. A missing broad-scope owner remains `503`, not a successful empty page.
+In the primary trace, mixed-visitor pending `VisitorMapper.domains` prepares fell 152 → 2 and `scope` fell 60 → 26, with one batched `scopes` prepare. Visitor Home `SERVERS` used 27 → 3 registry prepares. Full Home entry prepares fell 54 → 42; authorization, session and entry still account for 143 of its 192 prepares. Three work-list prepares were replaced by three `workspacePreview` prepares, not eliminated. These are prepared statements, not a count of removed authority checks. In that sample, the number of poll owner reads depended on the candidates visited in order. A missing broad-scope owner remains `503`, not a successful empty page.
 
 The five focused BFF fixtures pair request-local prepare-count checks with response assertions for Home, personal actions, management, search and pending decisions. They check the expected items, visibility, scope, ordering and pagination where applicable, including mixed and read-only visitors. The larger trace is not a CI timing gate. Remeasure mixed-visitor pending first, then full actions and management: fewer statements did not lower all-actions latency or the management median. These samples do not establish production latency, capacity or release readiness.
+
+### Pending decisions: check eligibility before loading descriptions
+
+`GET /api/v1/me/pending-decisions` scans up to 1,001 candidates in ID order. It reads seven fields: the poll ID and version, scope kind, server and project IDs, and the two visitor flags. These fields identify what to check; they do not grant access. The poll owner checks current scope, state, version, deadline and visitor rules separately for reading and voting. Its nine-column query needs neither the title nor the description.
+
+Only the polls on the returned page need full records. One batch fetches at most 100 matching ID and version pairs before the existing options query. This avoids fetching the same description once per option. A missing or changed version fails the request with `503` rather than silently shortening the page. The extra eligible poll used to detect a next page needs no description. An empty page skips the batch and can still carry a cursor if the scan limit was reached. The final check for the caller’s current ballot remains independent. If a selected poll reaches its deadline between filtering and the final pre-commit check, the request fails with `503 AUTHORIZATION_STATE_UNAVAILABLE` rather than returning an expired decision.
+
+In a PostgreSQL 18.4 sample with 32 candidates, a page limit of three and 6,144 ASCII characters per description, a visitor eligible for two polls loaded 12,288 description characters instead of 196,608. A read-only visitor loaded none. The trade-off is one extra MyBatis prepare for a nonempty page (54 → 55 here), none for an empty one (46 → 46). These counts measure data read by the application, not bytes on the wire or a guaranteed latency improvement.
+
+### Which Home reads can be shared?
+
+In a separate member request for Home including `ACTIONS`, 178 MyBatis prepares ran in 23 Spring transactions. The four entry snapshots bracketed Home and its nested actions separately. A project with a type required the ordinary read to roll back and start again with current SSO evidence, before taking the login and project locks. Reusing the first result would bypass that ordering.
+
+Compare the transaction, locks already held and the point of the check, not just the caller ID. For example, the identity list takes the same shared platform gate twice in one transaction. Only the second lock acquisition is redundant there. Reading the principal and profile again after loading the bindings still checks current authority. A request-wide cache would conflate those checks with the earlier ones.
 
 ## Storage boundary and recovery
 
