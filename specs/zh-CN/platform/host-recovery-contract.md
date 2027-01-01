@@ -86,5 +86,5 @@ Windows真实elevated/group/保护Event Log正向未在工作站演练预配。�
 
 - [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 与[人员身份、目录与资料披露契约](people-directory-and-handle-contract.md)引入统一人员初始化门禁时，对本契约确立以下硬性保护边界：
   - `BOOTSTRAP` 与 `RECOVERY` 全流程（绑定、激活、查询管理员状态、准备与执行 `ESTABLISH_SELF`／`SUSPEND_ADMIN`／`CLOSE_RECOVERY`）**永不受人员初始化门禁阻断**，继续允许 `UNENTERED` 或待初始化主体在满足主机确认与近期密码前提下执行。
-  - `PlatformRecoveryService.usable()` 与 `noUsable()` 判定**严禁依赖人员初始化状态**，维持 `active && member && !suspended && !terminal && SSO ALLOWED`；经 `BOOTSTRAP` 或 `RECOVERY(ESTABLISH_SELF)` 建立的新普通管理员在符合该谓词时立即计为 `usable`，恢复流程正常关闭。本人可独立完成初始化（必要 `@handle` 与成员 QQ、可选 `displayName`）后再调用普通治理接口；冲突或中断可从本人状态继续，不重新开启主机恢复。
+  - 主机签发和浏览器激活都按 `active && member && !suspended && !terminal && SSO ALLOWED` 判断管理员是否可用，**不以人员资料初始化为前提**。通过 `BOOTSTRAP` 或 `RECOVERY(ESTABLISH_SELF)` 建立的普通管理员只要符合上述条件，就立即计为可用，恢复流程随之关闭。管理员须先补齐 `@handle` 和成员 QQ，才能使用普通治理接口；`displayName` 可选。初始化遇到冲突或中断时，本人可继续补齐资料，无须重新开启主机恢复。
   - `Recovery Administrator` 既不展示在社区目录的本地平台管理员标签中，也不具备普通平台治理查询权限。

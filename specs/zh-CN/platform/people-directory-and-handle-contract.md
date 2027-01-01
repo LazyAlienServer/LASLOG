@@ -94,7 +94,7 @@
 | 审查对象 | 实仓基线依据 | 阶段一强制不变量 |
 | --- | --- | --- |
 | **1. 存量用户** | `V10`/`V15`/`V71` 存量 `platform_profiles` 全部无 `handle`，部分无 `display_name`／`qq` | 上线后**绝不**隐式撤销、降级、暂停或删除存量成员关系、访客关系、角色、白名单、访客分配、作品或历史归属；存量未满足者平滑进入 `PENDING_INITIALIZATION`，完成自助初始化后即恢复完整普通社区业务资格 |
-| **2. 最后一名可用管理员保护** | `PlatformAdministratorService.usable`、`PlatformRecoveryService.usable` | `usable` 判定**严禁依赖人员初始化状态**，保持 `active && member && !suspended && !terminal && SSO ALLOWED`；避免上线当日存量管理员全员变为不可用而误解锁 `Host Recovery` 或击穿最后管理员保护 |
+| **2. 最后一名可用管理员保护** | `PlatformAdministratorService.usable`、`RecoveryAdministrators` | `usable` 判定**严禁依赖人员初始化状态**，保持 `active && member && !suspended && !terminal && SSO ALLOWED`；避免上线当日存量管理员全员变为不可用而误解锁 `Host Recovery` 或击穿最后管理员保护 |
 | **3. Minecraft 准入** | `GatewayAdmissionService.authority`、`MinecraftBrowserConfirmation` | 阶段一**不修改** `MinecraftBrowserConfirmation`、任何身份绑定、机器直连准入或在线游戏机制，不阻断存量玩家的既有游戏连接与白名单准入 |
 | **4. 治理恢复（`BOOTSTRAP`／`RECOVERY`）** | `PlatformRecoveryService.establish`允许 `UNENTERED` 主体创建首名／恢复管理员 | `BOOTSTRAP` 与 `RECOVERY` 流程**永不受人员初始化门禁阻断**；`establish()` 成功后新管理员立即计为 `usable` 且恢复流程正常关闭，随后由其自助完成人员初始化 |
 | **5. 已有业务关系** | 项目、服务器、作品、公告、投票、治理与审计全量绑定不可变 `principalId` | `PENDING_INITIALIZATION` 不终止任何既有归属、角色、权益或封禁；待初始化主体仍可作为平台治理与风控操作目标（`SUSPEND`、`RESTORE_ACCESS`、`DEMOTE`、封禁、撤权、平台 END 等），且既有历史与业务记录仍可按 `principalId` 正常投影（`handle` 为空时安全兜底） |
