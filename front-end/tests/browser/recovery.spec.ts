@@ -3,7 +3,11 @@ import type { Page } from '@playwright/test'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
 const operationId = 'dd254809-8807-48df-b3be-8b849d233bc2'
 const token = `${id}.${'A'.repeat(43)}`
-const expiresAt = '2099-10-12T00:10:00Z'
+const expiresAt = '2026-10-12T00:10:00Z'
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-12T00:05:00Z'))
+})
 async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
@@ -58,7 +62,7 @@ test('missing password evidence sends one binding command and never automaticall
 test('constrained recovery resumes a pending host operation and closes after one explicit apply', async ({ page }) => {
   await identity(page)
   let closed = false
-  const claim = { claimId: id, mode: 'RECOVERY', state: 'ACTIVATED', expiresAt, recoveryExpiresAt: '2099-10-12T01:00:00Z' }
+  const claim = { claimId: id, mode: 'RECOVERY', state: 'ACTIVATED', expiresAt, recoveryExpiresAt: '2026-10-12T01:00:00Z' }
   await page.route(`**/api/v1/host-claims/${id}`, route => route.fulfill({ json: { data: { ...claim, state: closed ? 'CLOSED' : 'ACTIVATED' } } }))
   await page.route(`**/api/v1/recovery/${id}/administrators`, route => route.fulfill({ json: { data: [] } }))
   await page.route(`**/api/v1/recovery/${id}/audit`, route => route.fulfill({ json: { data: [] } }))

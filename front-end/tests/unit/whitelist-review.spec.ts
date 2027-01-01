@@ -3,9 +3,12 @@ import { decodeApplicationDetail, decodeOwnApplications } from '../../app/utils/
 import { decodeOwnEntitlements, decodeReviewPreview, decodeReviewQueue, reviewApplication } from '../../app/utils/whitelist-review'
 import { entitlementFixture, reviewedFixture, reviewPreviewFixture, reviewQueueFixture } from '../fixtures/whitelist-review'
 import { applicationId, applicationsFixture } from '../fixtures/whitelist-applications'
-import { serverId } from '../fixtures/servers'
+import { serverFixtureTime, serverId } from '../fixtures/servers'
 const proof = { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 describe('review result and independent entitlement contract', () => {
   it('requires immutable review consistency without conflating approval and current entitlement state', () => {
     const value = reviewedFixture(); expect(decodeApplicationDetail(value).review!.entitlementId).toBe(value.review.entitlementId)
@@ -33,10 +36,12 @@ describe('review result and independent entitlement contract', () => {
     const [url, init] = fetcher.mock.calls[1]!; expect(url).toBe(`/api/v1/servers/${serverId}/applications/${applicationId}/review`); expect(init.headers.get('If-Match')).toBe('"v0"'); expect(JSON.parse(init.body)).toEqual({ decision: 'APPROVE', note: null, expiresAt: null, confirmed: true }); expect(fetcher).toHaveBeenCalledTimes(2)
   })
   it('reject requires a reason and rejects offset, stale expiry and control text before requests', async () => {
+    vi.setSystemTime(serverFixtureTime)
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher); const checked = decodeReviewPreview(reviewPreviewFixture())
     await expect(reviewApplication(checked, 'REJECT', '', '')).rejects.toThrow()
     await expect(reviewApplication(checked, 'REJECT', 'reason', '2027-01-01T00:00:00Z')).rejects.toThrow()
     await expect(reviewApplication(checked, 'APPROVE', '', '2027-01-01T00:00:00+08:00')).rejects.toThrow()
+    await expect(reviewApplication(checked, 'APPROVE', '', serverFixtureTime)).rejects.toThrow()
     await expect(reviewApplication(checked, 'APPROVE', 'bad\ntext', '')).rejects.toThrow(); expect(fetcher).not.toHaveBeenCalled()
   })
   it('already processed historical outcome returns unchanged and conflict never automatically retries', async () => {

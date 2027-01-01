@@ -3,9 +3,12 @@ import { createBan, decodeBan, decodeAppeal, fetchBanTarget, fetchOwnAppeals, li
 import { decodeApplicationDetail } from '../../app/utils/whitelist-applications'
 import { banFixture, appealFixture, banTargetFixture, ownAppealsFixture, banId, appealId } from '../fixtures/bans'
 import { reviewedFixture } from '../fixtures/whitelist-review'
-import { principalId, serverId } from '../fixtures/servers'
+import { principalId, serverFixtureTime, serverId } from '../fixtures/servers'
 const proof = { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 describe('server ban and own appeal contract', () => {
   it('validates independent ban source, stable ETag and terminal actor/channel evidence without authority metadata', () => {
     expect(decodeBan({ ...banFixture(), allowed: true })).not.toHaveProperty('allowed'); expect(decodeBan(banFixture('EXPIRED')).endingActorId).toBeNull(); expect(() => decodeBan({ ...banFixture(), creatorId: principalId })).toThrow(); expect(() => decodeBan({ ...banFixture('LIFTED'), endingActorId: principalId })).toThrow(); expect(() => decodeBan({ ...banFixture(), emailStatus: 'DELIVERED' })).toThrow(); expect(() => decodeBan(banFixture(), new Response('', { headers: { ETag: '"v9"' } }))).toThrow()
@@ -17,6 +20,7 @@ describe('server ban and own appeal contract', () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json(proof)).mockResolvedValueOnce(Response.json({ data: { id: banId, repeated: false } })); vi.stubGlobal('fetch', fetcher); await createBan(banTargetFixture(), ' reason ', '', 'ban-unit-key'); const [url, init] = fetcher.mock.calls[1]!; expect(url).toBe(`/api/v1/servers/${serverId}/bans`); expect(init.headers.get('If-Match')).toBe('"v3"'); expect(init.headers.get('Idempotency-Key')).toBe('ban-unit-key'); expect(JSON.parse(init.body)).toEqual({ principalId, reason: 'reason', expiresAt: null, confirmed: true })
   })
   it('self-target, invalid reasons and offset expiry are refused before command requests', async () => {
+    vi.setSystemTime(serverFixtureTime)
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher); await expect(createBan({ ...banTargetFixture(), selfTarget: true }, 'reason', '', 'ban-unit-key')).rejects.toThrow(); await expect(createBan(banTargetFixture(), 'bad\nreason', '', 'ban-unit-key')).rejects.toThrow(); await expect(createBan(banTargetFixture(), 'reason', '2027-01-01T00:00:00+08:00', 'ban-unit-key')).rejects.toThrow(); expect(fetcher).not.toHaveBeenCalled()
   })
   it('lift and accept bind independent checked versions and never send a caller password evidence flag', async () => {

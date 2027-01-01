@@ -302,8 +302,10 @@ test('authorized proposal deep link reads the exact proposal without exposing go
 })
 
 test('invitation paging is private and gallery inspection only discloses the authorized brief', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(now))
   await browserLoginFixture(page)
-  const first = { invitationId: ids[0], projectId: ids[1], principalId, issuerId: ids[2], state: 'PENDING', issuedAt: now, expiresAt: '2027-01-01T00:00:00Z', revision: '1', endedAt: null }
+  const expiresAt = new Date(Date.parse(now) + 7 * 86_400_000).toISOString()
+  const first = { invitationId: ids[0], projectId: ids[1], principalId, issuerId: ids[2], state: 'PENDING', issuedAt: now, expiresAt, revision: '1', endedAt: null }
   const second = { ...first, invitationId: ids[2] }
   const continuation = 'private_invitation_page'
   const invitationQueries: (string | null)[] = []

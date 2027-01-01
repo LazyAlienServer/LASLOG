@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { finiteEntitlementFixture, extensionFixture, cooldownFixture, extensionId } from '../fixtures/extension-cooldown'
 import { governanceTargetFixture } from '../fixtures/entitlement-governance'
-import { managedFixture, principalId, serverId, serverFixture } from '../fixtures/servers'
+import { managedFixture, principalId, serverId, serverFixture, serverFixtureTime } from '../fixtures/servers'
 import { entitlementId } from '../fixtures/whitelist-review'
 async function identity(page: Page, platform = true) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
@@ -19,7 +19,7 @@ async function identity(page: Page, platform = true) {
 }
 async function managed(page: Page) { await page.goto('/manage/servers'); await page.getByRole('button', { name: '读取服务器管理列表' }).click(); await page.getByLabel('选择受管服务器').selectOption(serverId); await page.getByRole('button', { name: '明确读取服务器详情' }).click(); await page.getByRole('button', { name: '权益与冷却', exact: true }).click() }
 async function inspectExtension(page: Page) {
-  await page.clock.setFixedTime(new Date('2026-11-14T12:00:00Z'))
+  await page.clock.setFixedTime(new Date(serverFixtureTime))
   await managed(page)
   await page.getByLabel('权益管理操作').selectOption('EXTEND')
   await page.getByLabel('权益目标 LAS LOG 主体引用').fill(principalId)

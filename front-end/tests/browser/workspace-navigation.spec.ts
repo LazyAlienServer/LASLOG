@@ -73,6 +73,7 @@ async function identity(page: Page, administrator = false, scopes: ('SERVER' | '
 test('a targeted invitation opens without answering and only the checked command changes the workbench', async ({ page }, testInfo) => {
   let commands = 0
   const createdAt = '2027-10-01T00:00:00Z', expiresAt = '2027-10-08T00:00:00Z'
+  await page.clock.setFixedTime(new Date(createdAt))
   const id = '13254809-8807-48df-b3be-8b849d233bc2'
   await identity(page, false, [], () => noActions.map(group => {
     if (group.kind === 'PROJECT_INVITATION' && !commands) return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, title: null, createdAt, expiresAt }] }

@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decodeEntitlementDetail, decodeGovernanceTarget, decodeGameExecutionStatus, endEntitlement, fetchEntitlementDetail, fetchEntitlementExecution, fetchGovernanceTarget, governanceReason, grantEntitlement } from '../../app/utils/entitlement-governance'
 import { decodeOwnEntitlements } from '../../app/utils/whitelist-review'
 import { directEntitlementFixture, governanceTargetFixture } from '../fixtures/entitlement-governance'
-import { principalId, serverId } from '../fixtures/servers'
+import { principalId, serverFixtureTime, serverId } from '../fixtures/servers'
 import { applicationId } from '../fixtures/whitelist-applications'
 import { entitlementId, reviewerId } from '../fixtures/whitelist-review'
 const proof = { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 describe('member entitlement governance contract', () => {
   it('validates independent direct source attribution and terminal evidence without copying authority fields', () => {
     const row = directEntitlementFixture(); expect(decodeEntitlementDetail({ ...row, allowed: true })).not.toHaveProperty('allowed')
@@ -37,6 +40,7 @@ describe('member entitlement governance contract', () => {
     const [url, init] = fetcher.mock.calls[1]!; expect(url).toBe(`/api/v1/servers/${serverId}/entitlements`); expect(init.headers.get('If-Match')).toBe('"v3"'); expect(init.headers.get('Idempotency-Key')).toBe('direct-test-key'); expect(init.headers.get('X-CSRF-TOKEN')).toBe(proof.token); expect(JSON.parse(init.body)).toEqual({ principalId, reason: 'reason', expiresAt: null, confirmed: true })
   })
   it('pending or ineligible targets, invalid reasons and offset expiry send no command', async () => {
+    vi.setSystemTime(serverFixtureTime)
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
     for (const checked of [{ ...governanceTargetFixture(), member: false }, { ...governanceTargetFixture(), pendingApplicationId: applicationId }, { ...governanceTargetFixture(), suspended: true }]) await expect(grantEntitlement(serverId, checked, 'reason', '', 'direct-test-key')).rejects.toThrow()
     for (const reason of ['', 'bad\ntext', 'a'.repeat(513)]) expect(() => governanceReason(reason)).toThrow()
