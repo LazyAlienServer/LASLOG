@@ -14,6 +14,8 @@ Admission checks the original generation, identity, binding, revocation fence an
 
 ## Security state and authorization
 
+When a browser inspects or confirms a Minecraft login request, an expired session or an explicit SSO denial prompts LASLOG to end the current login. This includes expiry of that login while the confirmation is in progress: the change rolls back before cleanup. An unverified login state is not proof of expiry. If that step fails, the API returns `503 AUTHORIZATION_STATE_UNAVAILABLE`. The client must not assume logout succeeded or automatically repeat the confirmation.
+
 **Caller and subject checks are separate.** `GET /api/v1/people` and `GET /api/v1/profiles/{selector}` require eligible members who have completed setup. Visitors cannot use community avatar URLs to bypass that rule. Only the individual detail of an eligible member discloses QQ. `GET /api/v1/admin/people` never returns QQ; `POST /api/v1/admin/members/{principalId}/contact` is a separate governance operation. [Local disclosure rules (Chinese)](zh-CN/platform/profile-contract.md) apply to the subject without a per-person SSO lookup.
 
 The community list opts into numbered paging with `page`; its exact total counts only profiles visible to the caller after filtering. Numbered rows omit biography, contact and game bindings; authorized member rows may include the existing activity summary, but visitor rows never do. Without `page`, existing cursor consumers keep their response and disclosure rules. Governance and scoped candidate lists remain cursor-only.
